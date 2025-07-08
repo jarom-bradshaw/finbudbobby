@@ -1,0 +1,285 @@
+{
+  "Login": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Login successful",
+      "data": {
+        "message": "Login successful",
+        "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3aWZlIiwiaWF0IjoxNzUxODI4MTM5LCJleHAiOjE3NTE5MTQ1Mzl9.hwp5XXS-3amF7DQ7et_XInk-BKT-lvQmdRtnhivZ1pA"
+      },
+      "timestamp": "2025-07-06T12:55:39.8536601"
+    },
+    "timestamp": "2025-07-06T18:55:39.866Z"
+  },
+  "Profile": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Profile retrieved successfully",
+      "data": {
+        "id": 8,
+        "username": "wife",
+        "email": "wife@example.com",
+        "password": null,
+        "firstName": null,
+        "lastName": null,
+        "createdAt": null,
+        "updatedAt": null
+      },
+      "timestamp": "2025-07-06T12:55:39.9321583"
+    },
+    "timestamp": "2025-07-06T18:55:39.934Z"
+  },
+  "Accounts GET": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Accounts retrieved successfully",
+      "data": [
+        {
+          "id": 6,
+          "userId": null,
+          "accountNumber": null,
+          "balance": 1000,
+          "accountType": "CHECKING",
+          "name": "Test Account",
+          "color": null,
+          "createdAt": null,
+          "updatedAt": null
+        }
+      ],
+      "timestamp": "2025-07-06T12:55:40.0754229"
+    },
+    "timestamp": "2025-07-06T18:55:40.077Z"
+  },
+  "Accounts POST": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Account created successfully",
+      "timestamp": "2025-07-06T12:55:40.1928763"
+    },
+    "timestamp": "2025-07-06T18:55:40.195Z"
+  },
+  "Transactions GET": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Transactions retrieved successfully",
+      "data": [],
+      "timestamp": "2025-07-06T12:55:40.3679889"
+    },
+    "timestamp": "2025-07-06T18:55:40.370Z"
+  },
+  "Transaction Summary": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Transaction summary retrieved successfully",
+      "data": {
+        "totalTransactions": 0,
+        "spendingByCategory": {}
+      },
+      "timestamp": "2025-07-06T12:55:40.4864963"
+    },
+    "timestamp": "2025-07-06T18:55:40.494Z"
+  },
+  "Spending by Category": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Spending by category retrieved successfully",
+      "data": {},
+      "timestamp": "2025-07-06T12:55:40.6254936"
+    },
+    "timestamp": "2025-07-06T18:55:40.629Z"
+  },
+  "Dashboard": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Dashboard data retrieved successfully",
+      "data": {
+        "totalBalance": 2000,
+        "recentTransactions": [],
+        "budgets": [],
+        "accounts": [
+          {
+            "id": 6,
+            "userId": 8,
+            "accountNumber": null,
+            "balance": 1000,
+            "accountType": "checking",
+            "name": "Test Account",
+            "color": null,
+            "createdAt": "2025-07-07T00:54:39.000+00:00",
+            "updatedAt": "2025-07-07T00:54:39.000+00:00"
+          },
+          {
+            "id": 7,
+            "userId": 8,
+            "accountNumber": null,
+            "balance": 1000,
+            "accountType": "checking",
+            "name": "Test Account",
+            "color": null,
+            "createdAt": "2025-07-07T00:55:40.000+00:00",
+            "updatedAt": "2025-07-07T00:55:40.000+00:00"
+          }
+        ]
+      },
+      "timestamp": "2025-07-06T12:55:40.8438551"
+    },
+    "timestamp": "2025-07-06T18:55:40.846Z"
+  },
+  "Dashboard Summary": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Dashboard summary retrieved successfully",
+      "data": {
+        "accountCount": 2,
+        "totalBalance": 2000,
+        "recentTransactions": []
+      },
+      "timestamp": "2025-07-06T12:55:41.0155059"
+    },
+    "timestamp": "2025-07-06T18:55:41.018Z"
+  },
+  "Goals": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Goals retrieved successfully",
+      "data": [],
+      "timestamp": "2025-07-06T12:55:41.1427131"
+    },
+    "timestamp": "2025-07-06T18:55:41.145Z"
+  },
+  "Goal Summary": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Goal summary retrieved successfully",
+      "data": [],
+      "timestamp": "2025-07-06T12:55:41.2628388"
+    },
+    "timestamp": "2025-07-06T18:55:41.263Z"
+  },
+  "Budgets": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Budgets retrieved successfully",
+      "data": [],
+      "timestamp": "2025-07-06T12:55:41.3875539"
+    },
+    "timestamp": "2025-07-06T18:55:41.390Z"
+  },
+  "Budget Summary": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Budget summary retrieved successfully",
+      "data": [],
+      "timestamp": "2025-07-06T12:55:41.4987575"
+    },
+    "timestamp": "2025-07-06T18:55:41.499Z"
+  },
+  "Analytics Summary": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Analytics summary retrieved successfully",
+      "data": {
+        "totalSpending": 0,
+        "accountCount": 2,
+        "totalBalance": 2000,
+        "spendingByCategory": {}
+      },
+      "timestamp": "2025-07-06T12:55:41.7308909"
+    },
+    "timestamp": "2025-07-06T18:55:41.732Z"
+  },
+  "Transaction Analytics": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Transaction analytics retrieved successfully",
+      "data": [],
+      "timestamp": "2025-07-06T12:55:41.8512475"
+    },
+    "timestamp": "2025-07-06T18:55:41.853Z"
+  },
+  "Spending Analytics": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Spending analytics retrieved successfully",
+      "data": {},
+      "timestamp": "2025-07-06T12:55:41.9868823"
+    },
+    "timestamp": "2025-07-06T18:55:41.991Z"
+  },
+  "Account Analytics": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Account analytics retrieved successfully",
+      "data": [
+        {
+          "id": 6,
+          "userId": 8,
+          "accountNumber": null,
+          "balance": 1000,
+          "accountType": "checking",
+          "name": "Test Account",
+          "color": null,
+          "createdAt": "2025-07-07T00:54:39.000+00:00",
+          "updatedAt": "2025-07-07T00:54:39.000+00:00"
+        },
+        {
+          "id": 7,
+          "userId": 8,
+          "accountNumber": null,
+          "balance": 1000,
+          "accountType": "checking",
+          "name": "Test Account",
+          "color": null,
+          "createdAt": "2025-07-07T00:55:40.000+00:00",
+          "updatedAt": "2025-07-07T00:55:40.000+00:00"
+        }
+      ],
+      "timestamp": "2025-07-06T12:55:42.0981781"
+    },
+    "timestamp": "2025-07-06T18:55:42.099Z"
+  },
+  "Health Check": {
+    "success": true,
+    "data": {
+      "status": "ok"
+    },
+    "timestamp": "2025-07-06T18:55:42.102Z"
+  },
+  "AI Chat Status": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "AI chat is available",
+      "data": "AI chat service is running",
+      "timestamp": "2025-07-06T12:55:42.1633759"
+    },
+    "timestamp": "2025-07-06T18:55:42.165Z"
+  },
+  "Token Validation": {
+    "success": true,
+    "data": {
+      "status": "SUCCESS",
+      "message": "Token is valid",
+      "data": "Valid",
+      "timestamp": "2025-07-06T12:55:42.1683942"
+    },
+    "timestamp": "2025-07-06T18:55:42.170Z"
+  }
+}

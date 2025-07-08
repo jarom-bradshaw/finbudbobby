@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { aiAPI } from '../utils/api';
-import { Link } from 'react-router-dom';
+import PageHeader from './PageHeader';
 
 const Chat = () => {
   const [messages, setMessages] = useState([
@@ -69,33 +69,9 @@ const Chat = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Navigation Header */}
-      <nav className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center space-x-4">
-              <Link
-                to="/dashboard"
-                className="text-indigo-600 hover:text-indigo-500 text-sm font-medium"
-              >
-                ← Back to Dashboard
-              </Link>
-              <h1 className="text-xl font-semibold text-gray-900">
-                AI Financial Advisor
-              </h1>
-            </div>
-            <div className="flex items-center space-x-4">
+      <PageHeader title="AI Financial Advisor">
               <span className="text-gray-700">Welcome, {user?.username}</span>
-              <button
-                onClick={logout}
-                className="text-gray-500 hover:text-gray-700 px-3 py-2 rounded-md text-sm font-medium"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
+      </PageHeader>
 
       {/* Chat Container */}
       <div className="flex-1 max-w-4xl mx-auto w-full px-4 py-6">
