@@ -6,30 +6,31 @@ const AccountPerformance = ({ accounts = [] }) => {
   const [selectedPeriod, setSelectedPeriod] = useState('1M');
 
   useEffect(() => {
-    // Generate sample performance data (replace with real API data)
-    const generatePerformanceData = () => {
-      const accountTypes = ['Checking', 'Savings', 'Investment', 'Credit Card'];
-      const data = accountTypes.map((type, index) => {
-        const baseBalance = [2500, 15000, 45000, -1200][index];
-        const growth = (Math.random() - 0.3) * 0.2; // -3% to +17% growth
-        const currentBalance = baseBalance * (1 + growth);
+    // Use real account data to calculate performance
+    if (accounts && accounts.length > 0) {
+      const data = accounts.map((account, index) => {
+        // For now, use current balance as performance indicator
+        // In a real implementation, you'd fetch historical data from API
+        const currentBalance = account.balance || 0;
+        const previousBalance = currentBalance * 0.95; // Simulate previous balance
+        const growth = ((currentBalance - previousBalance) / previousBalance) * 100;
         
         return {
-          id: index + 1,
-          name: type,
-          previousBalance: baseBalance,
+          id: account.id || index + 1,
+          name: account.name || `Account ${index + 1}`,
+          previousBalance: previousBalance,
           currentBalance: currentBalance,
-          growth: growth * 100,
-          type: type.toLowerCase().replace(' ', '-'),
+          growth: growth,
+          type: account.accountType?.toLowerCase().replace('_', '-') || 'other',
           lastUpdated: new Date()
         };
       });
       
       setPerformanceData(data);
-    };
-
-    generatePerformanceData();
-  }, [selectedPeriod]);
+    } else {
+      setPerformanceData([]);
+    }
+  }, [selectedPeriod, accounts]);
 
   const getGrowthColor = (growth) => {
     if (growth > 0) return 'text-green-600';

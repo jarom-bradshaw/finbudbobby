@@ -3,33 +3,12 @@ import { useAuth } from '../context/AuthContext';
 import { budgetAPI } from '../utils/api';
 import LoadingSkeleton from './LoadingSkeleton';
 
-// Mock data for fallback (keeping for demo purposes)
-const MOCK_BUDGETS = [
-  {
-    id: 1,
-    name: 'Groceries',
-    amount: 500,
-    spent: 320,
-    category: 'Food',
-    period: 'monthly',
-    startDate: '2024-01-01'
-  },
-  {
-    id: 2,
-    name: 'Entertainment',
-    amount: 200,
-    spent: 150,
-    category: 'Entertainment',
-    period: 'monthly',
-    startDate: '2024-01-01'
-  }
-];
-
 const Budget = () => {
   const [budgets, setBudgets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingBudget, setEditingBudget] = useState(null);
   const [newBudget, setNewBudget] = useState({
     name: '',
     amount: '',
@@ -59,22 +38,18 @@ const Budget = () => {
       setLoading(true);
       console.log('Loading budgets from real API...');
       
-      // Try to load real data from API
+      // Load real data from API
       const response = await budgetAPI.getBudgets();
       if (response.status === 'SUCCESS' && Array.isArray(response.data)) {
         console.log('Using real budget data:', response.data);
         setBudgets(response.data);
         setError('');
       } else {
-        console.log('No real budget data available, using mock data as fallback');
-        setBudgets(MOCK_BUDGETS);
-        setError('Using demo data - real data unavailable');
+        setError('No budget data available.');
       }
     } catch (err) {
       console.error('Budget API error:', err);
-      console.log('Falling back to mock data due to error');
-      setBudgets(MOCK_BUDGETS);
-      setError('Using demo data - API error: ' + (err.response?.data?.error || err.message));
+      setError('Failed to load budgets: ' + (err.response?.data?.error || err.message));
     } finally {
       setLoading(false);
     }
@@ -85,7 +60,7 @@ const Budget = () => {
     try {
       console.log('Creating budget via API:', newBudget);
       
-      // Try to create via real API
+      // Create via real API
       const budgetData = {
         name: newBudget.name,
         amount: parseFloat(newBudget.amount),
@@ -97,33 +72,51 @@ const Budget = () => {
         endDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0]
       };
       
-      const response = await budgetAPI.createBudget(budgetData);
-      if (response.status === 'SUCCESS') {
-        console.log('Budget created successfully via API:', response.data);
-        // Refresh budgets to get updated list from backend
-        await loadBudgets();
+      if (editingBudget) {
+        const response = await budgetAPI.updateBudget(editingBudget.id, budgetData);
+        if (response.status === 'SUCCESS') {
+          console.log('Budget updated successfully via API:', response.data);
+          setEditingBudget(null);
+        } else {
+          throw new Error(response.message || 'Failed to update budget');
+        }
       } else {
-        throw new Error(response.message || 'Failed to create budget');
+        const response = await budgetAPI.createBudget(budgetData);
+        if (response.status === 'SUCCESS') {
+          console.log('Budget created successfully via API:', response.data);
+        } else {
+          throw new Error(response.message || 'Failed to create budget');
+        }
       }
       
+      // Refresh budgets to get updated list from backend
+      await loadBudgets();
       setNewBudget({ name: '', amount: '', category: '', period: 'monthly' });
       setShowForm(false);
     } catch (err) {
       console.error('Failed to create budget via API:', err);
-      
-      // Fallback to mock creation for demo purposes
-      const budget = {
-        id: Date.now(),
-        ...newBudget,
-        amount: parseFloat(newBudget.amount),
-        spent: 0,
-        startDate: new Date().toISOString().split('T')[0]
-      };
-      
-      setBudgets([...budgets, budget]);
-      setNewBudget({ name: '', amount: '', category: '', period: 'monthly' });
-      setShowForm(false);
-      setError('Budget created locally - API unavailable');
+      setError('Failed to create budget: ' + (err.response?.data?.error || err.message));
+    }
+  };
+
+  const handleEdit = (budget) => {
+    setEditingBudget(budget);
+    setNewBudget({
+      name: budget.name,
+      amount: budget.amount.toString(),
+      category: budget.category,
+      period: budget.period
+    });
+    setShowForm(true);
+  };
+
+  const handleDelete = async (budgetId) => {
+    if (!window.confirm('Are you sure you want to delete this budget?')) return;
+    try {
+      await budgetAPI.deleteBudget(budgetId);
+      await loadBudgets();
+    } catch (err) {
+      setError('Failed to delete budget: ' + (err.response?.data?.error || err.message));
     }
   };
 
@@ -213,9 +206,11 @@ const Budget = () => {
                   <h3 className="text-lg font-medium text-gray-900">{budget.name}</h3>
                   <p className="text-sm text-gray-500">{budget.category}</p>
                 </div>
-                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
-                  {budget.period}
-                </span>
+                <div className="flex items-center space-x-2">
+                  <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded">
+                    {budget.period}
+                  </span>
+                </div>
               </div>
               
               <div className="mb-4">
@@ -231,8 +226,24 @@ const Budget = () => {
                 </div>
               </div>
               
-              <div className="text-sm text-gray-600">
+              <div className="text-sm text-gray-600 mb-4">
                 Remaining: ${(budget.amount - budget.spent).toLocaleString()}
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex space-x-2">
+                <button
+                  onClick={() => handleEdit(budget)}
+                  className="flex-1 bg-blue-500 hover:bg-blue-600 text-white px-3 py-2 rounded-md text-sm font-medium"
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={() => handleDelete(budget.id)}
+                  className="flex-1 bg-red-500 hover:bg-red-600 text-white px-3 py-2 rounded-md text-sm font-medium"
+                >
+                  Delete
+                </button>
               </div>
             </div>
           ))}
@@ -255,7 +266,9 @@ const Budget = () => {
       {showForm && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-lg p-6 w-full max-w-md">
-            <h2 className="text-lg font-medium text-gray-900 mb-4">Create New Budget</h2>
+            <h2 className="text-lg font-medium text-gray-900 mb-4">
+              {editingBudget ? 'Edit Budget' : 'Create New Budget'}
+            </h2>
             
             <form onSubmit={handleSubmit}>
               <div className="space-y-4">
@@ -323,7 +336,11 @@ const Budget = () => {
               <div className="flex justify-end space-x-3 mt-6">
                 <button
                   type="button"
-                  onClick={() => setShowForm(false)}
+                  onClick={() => {
+                    setShowForm(false);
+                    setEditingBudget(null);
+                    setNewBudget({ name: '', amount: '', category: '', period: 'monthly' });
+                  }}
                   className="px-4 py-2 text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"
                 >
                   Cancel
@@ -332,7 +349,7 @@ const Budget = () => {
                   type="submit"
                   className="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700"
                 >
-                  Create Budget
+                  {editingBudget ? 'Update Budget' : 'Create Budget'}
                 </button>
               </div>
             </form>

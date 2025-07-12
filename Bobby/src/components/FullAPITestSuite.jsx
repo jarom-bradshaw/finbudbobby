@@ -5,6 +5,10 @@ import {
   fetchOpenApiSpec,
   parseEndpoints
 } from '../utils/openApiTestRunner';
+import PageHeader from './PageHeader';
+import PageFooter from './PageFooter';
+import DesktopSidebar from './DesktopSidebar';
+import MobileSidebar from './MobileSidebar';
 
 const TEST_CREDENTIALS = {
   email: 'wife@example.com',
@@ -19,6 +23,7 @@ const FullAPITestSuite = () => {
   const [error, setError] = useState(null);
   const [endpoints, setEndpoints] = useState([]);
   const [spec, setSpec] = useState(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Helper to categorize results by tag
   const categorizeResults = (results) => {

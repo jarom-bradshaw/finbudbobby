@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { useAuth } from '../context/AuthContext';
-import { transactionAPI, accountAPI } from '../utils/api';
+import { transactionAPI } from '../utils/api';
+import { loadAccounts, refreshAccounts } from '../store/accountsSlice';
 import LoadingSkeleton from './LoadingSkeleton';
 import PageHeader from './PageHeader';
 
 const TransactionList = () => {
+  const dispatch = useDispatch();
+  const { accounts, loading: accountsLoading } = useSelector((state) => state.accounts);
   const [transactions, setTransactions] = useState([]);
-  const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -73,8 +76,8 @@ const TransactionList = () => {
 
   useEffect(() => {
     loadTransactions();
-    loadAccounts();
-  }, []);
+    dispatch(loadAccounts());
+  }, [dispatch]);
 
   const loadTransactions = async () => {
     try {
@@ -90,14 +93,7 @@ const TransactionList = () => {
     }
   };
 
-  const loadAccounts = async () => {
-    try {
-      const response = await accountAPI.getAccounts();
-      setAccounts(response.data || []);
-    } catch (err) {
-      setAccounts([]);
-    }
-  };
+  // loadAccounts is now handled by Redux
 
   const [newTransaction, setNewTransaction] = useState({
     description: '',
@@ -105,47 +101,34 @@ const TransactionList = () => {
     category: '',
     accountId: '',
     date: new Date().toISOString().split('T')[0],
-    notes: ''
+    type: 'expense'
   });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      // Ensure amount is positive
+      const amount = Math.abs(parseFloat(newTransaction.amount) || 0);
+      
+      // Convert date to timestamp format: "yyyy-MM-ddTHH:mm:ss"
+      const transactionDate = newTransaction.date ? `${newTransaction.date}T00:00:00` : null;
+      
+      // TransactionRequest: { accountId, amount, type, category, description, transactionDate }
       const transactionData = {
-        ...newTransaction,
-        amount: parseFloat(newTransaction.amount),
-        type: parseFloat(newTransaction.amount) >= 0 ? 'income' : 'expense',
+        accountId: newTransaction.accountId ? parseInt(newTransaction.accountId) : null,
+        amount: amount, // Always positive for backend
+        type: newTransaction.type === 'income' ? 'deposit' : newTransaction.type === 'expense' ? 'withdraw' : 'transfer',
+        category: newTransaction.category,
+        description: newTransaction.description,
+        transactionDate: transactionDate
       };
       
       if (editingTransaction) {
-        // Check if update API is available
-        try {
-          await transactionAPI.updateTransaction(editingTransaction.id, transactionData);
-          console.log('Transaction updated successfully via API');
-        } catch (apiError) {
-          // If update API doesn't exist, show user-friendly message
-          if (apiError.response?.status === 404 || apiError.message?.includes('updateTransaction')) {
-            setError('Update functionality is not yet available. Please contact support.');
-            return;
-          }
-          throw apiError; // Re-throw other errors
-        }
+        // TransactionUpdateRequest: { amount, description, category, type, transactionDate, accountId }
+        await transactionAPI.updateTransaction(editingTransaction.id, transactionData); // Valid
       } else {
-        // For new transactions, use deposit/withdraw APIs
-        if (transactionData.amount > 0) {
-          await transactionAPI.deposit({
-            accountId: transactionData.accountId,
-            amount: transactionData.amount,
-            description: transactionData.description
-          });
-        } else {
-          await transactionAPI.withdraw({
-            accountId: transactionData.accountId,
-            amount: Math.abs(transactionData.amount),
-            description: transactionData.description
-          });
-        }
-        console.log('Transaction created successfully via API');
+        // Use createTransaction instead of separate deposit/withdraw calls
+        await transactionAPI.createTransaction(transactionData);
       }
       
       setShowForm(false);
@@ -156,9 +139,11 @@ const TransactionList = () => {
         category: '',
         accountId: '',
         date: new Date().toISOString().split('T')[0],
-        notes: ''
+        type: 'expense'
       });
       loadTransactions();
+      // Refresh accounts to update balances
+      dispatch(refreshAccounts());
     } catch (err) {
       console.error('Transaction operation failed:', err);
       setError('Failed to save transaction: ' + (err.response?.data?.error || err.message));
@@ -168,12 +153,12 @@ const TransactionList = () => {
   const handleEdit = (transaction) => {
     setEditingTransaction(transaction);
     setNewTransaction({
-      description: transaction.description,
-      amount: transaction.amount.toString(),
-      category: transaction.category,
-      accountId: transaction.accountId,
-      date: transaction.date,
-      notes: transaction.notes || ''
+      description: transaction.description || '',
+      amount: Math.abs(transaction.amount || 0).toString(), // Always show positive amount
+      category: transaction.category || '',
+      accountId: transaction.accountId ? transaction.accountId.toString() : '',
+      date: transaction.date || (transaction.createdAt ? new Date(transaction.createdAt).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]),
+      type: transaction.type === 'deposit' ? 'income' : transaction.type === 'withdraw' ? 'expense' : 'transfer'
     });
     setShowForm(true);
   };
@@ -183,13 +168,10 @@ const TransactionList = () => {
     try {
       await transactionAPI.deleteTransaction(transactionId);
       loadTransactions();
+      // Refresh accounts to update balances
+      dispatch(refreshAccounts());
     } catch (err) {
       console.error('Delete transaction failed:', err);
-      // If delete API doesn't exist, show user-friendly message
-      if (err.response?.status === 404 || err.message?.includes('deleteTransaction')) {
-        setError('Delete functionality is not yet available. Please contact support.');
-        return;
-      }
       setError('Failed to delete transaction: ' + (err.response?.data?.error || err.message));
     }
   };
@@ -247,11 +229,11 @@ const TransactionList = () => {
     });
 
   const totalIncome = filteredTransactions
-    .filter(t => t.type === 'income')
-    .reduce((sum, t) => sum + t.amount, 0);
+    .filter(t => t.type === 'income' || t.type === 'deposit')
+    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   const totalExpenses = filteredTransactions
-    .filter(t => t.type === 'expense')
+    .filter(t => t.type === 'expense' || t.type === 'withdraw')
     .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   if (loading) {
@@ -517,8 +499,8 @@ const TransactionList = () => {
                           </span>
                         </div>
                         <div className="flex items-center space-x-4 text-sm text-gray-500">
-                          <span>{transaction.account}</span>
-                          <span>{new Date(transaction.date).toLocaleDateString()}</span>
+                          <span>{accounts.find(a => a.id === transaction.accountId)?.name || 'Unknown Account'}</span>
+                          <span>{new Date(transaction.createdAt || transaction.date).toLocaleDateString()}</span>
                           {transaction.notes && (
                             <span className="truncate max-w-xs" title={transaction.notes}>
                               {transaction.notes}
@@ -530,8 +512,8 @@ const TransactionList = () => {
                     
                     <div className="flex items-center space-x-3">
                       <div className="text-right">
-                        <div className={`text-sm font-medium ${transaction.type === 'income' ? 'text-green-600' : 'text-red-600'}`}>
-                          {transaction.type === 'income' ? '+' : '-'}${Math.abs(transaction.amount).toFixed(2)}
+                        <div className={`text-sm font-medium ${transaction.type === 'income' || transaction.type === 'deposit' ? 'text-green-600' : 'text-red-600'}`}>
+                          {(transaction.type === 'income' || transaction.type === 'deposit') ? '+' : '-'}${Math.abs(transaction.amount).toFixed(2)}
                         </div>
                       </div>
                       
@@ -587,7 +569,7 @@ const TransactionList = () => {
                     category: '',
                     accountId: '',
                     date: new Date().toISOString().split('T')[0],
-                    notes: ''
+                    type: 'expense'
                   });
                 }}
                 className="text-gray-400 hover:text-gray-600"
@@ -623,7 +605,7 @@ const TransactionList = () => {
                     value={newTransaction.amount}
                     onChange={(e) => setNewTransaction({...newTransaction, amount: e.target.value})}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Use negative for expenses"
+                    placeholder="0.00"
                     required
                   />
                 </div>
@@ -677,15 +659,18 @@ const TransactionList = () => {
                 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Notes
+                    Type *
                   </label>
-                  <textarea
-                    value={newTransaction.notes}
-                    onChange={(e) => setNewTransaction({...newTransaction, notes: e.target.value})}
-                    rows="2"
+                  <select
+                    value={newTransaction.type}
+                    onChange={(e) => setNewTransaction({...newTransaction, type: e.target.value})}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                    placeholder="Optional notes about this transaction"
-                  />
+                    required
+                  >
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                    <option value="transfer">Transfer</option>
+                  </select>
                 </div>
               </div>
               
@@ -701,7 +686,7 @@ const TransactionList = () => {
                       category: '',
                       accountId: '',
                       date: new Date().toISOString().split('T')[0],
-                      notes: ''
+                      type: 'expense'
                     });
                   }}
                   className="px-4 py-2 text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200"

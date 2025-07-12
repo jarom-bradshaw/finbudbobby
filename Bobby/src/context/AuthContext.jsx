@@ -1,5 +1,6 @@
+import React from 'react';
 import { createContext, useContext, useState, useEffect } from 'react';
-import { authAPI } from '../utils/api';
+import { authAPI, userAPI } from '../utils/api';
 
 const AuthContext = createContext();
 
@@ -68,9 +69,23 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.error('Login error:', error);
       console.error('Error response:', error.response);
+      
+      // Extract validation error details
+      const errorData = error.response?.data;
+      if (errorData?.details) {
+        // Format validation errors
+        const validationErrors = Object.entries(errorData.details)
+          .map(([field, message]) => `${field}: ${message}`)
+          .join(', ');
+        return { 
+          success: false, 
+          error: validationErrors || errorData.error || 'Login failed. Please check your credentials.' 
+        };
+      }
+      
       return { 
         success: false, 
-        error: error.response?.data?.message || error.response?.data?.error || 'Login failed. Please check your credentials.' 
+        error: errorData?.message || errorData?.error || 'Login failed. Please check your credentials.' 
       };
     }
   };
@@ -104,9 +119,23 @@ export const AuthProvider = ({ children }) => {
       }
     } catch (error) {
       console.error('Registration error:', error);
+      
+      // Extract validation error details
+      const errorData = error.response?.data;
+      if (errorData?.details) {
+        // Format validation errors
+        const validationErrors = Object.entries(errorData.details)
+          .map(([field, message]) => `${field}: ${message}`)
+          .join(', ');
+        return { 
+          success: false, 
+          error: validationErrors || errorData.error || 'Registration failed' 
+        };
+      }
+      
       return { 
         success: false, 
-        error: error.response?.data?.message || error.response?.data?.error || 'Registration failed' 
+        error: errorData?.message || errorData?.error || 'Registration failed' 
       };
     }
   };
@@ -119,7 +148,7 @@ export const AuthProvider = ({ children }) => {
 
   const refreshProfile = async () => {
     try {
-      const response = await authAPI.getProfile();
+      const response = await userAPI.getProfile();
       if (response.status === 'SUCCESS') {
         setUser(response.data);
         return { success: true };

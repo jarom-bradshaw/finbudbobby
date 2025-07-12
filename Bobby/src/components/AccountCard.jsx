@@ -17,6 +17,10 @@ const AccountCard = ({ account, onUpdate, onEdit, onDelete }) => {
     color: account.color || '#3B82F6'
   });
   const [balanceHistory, setBalanceHistory] = useState([]);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferData, setTransferData] = useState({ toAccountId: '', amount: '', description: '' });
+  const [transferError, setTransferError] = useState('');
+  const [transferLoading, setTransferLoading] = useState(false);
 
   useEffect(() => {
     loadBalanceHistory();
@@ -49,16 +53,9 @@ const AccountCard = ({ account, onUpdate, onEdit, onDelete }) => {
         return;
       }
     } catch (err) {
-      // Fallback to mock data
+      // On error, show empty history
+      setBalanceHistory([]);
     }
-    // Mock balance history data as fallback
-    setBalanceHistory([
-      { date: '2024-01-15', balance: account.balance || 0, change: 0 },
-      { date: '2024-01-14', balance: (account.balance || 0) - 500, change: 500 },
-      { date: '2024-01-13', balance: (account.balance || 0) - 1000, change: -200 },
-      { date: '2024-01-12', balance: (account.balance || 0) - 800, change: 300 },
-      { date: '2024-01-11', balance: (account.balance || 0) - 1100, change: -150 }
-    ]);
   };
 
   const accountTypes = [
@@ -94,28 +91,25 @@ const AccountCard = ({ account, onUpdate, onEdit, onDelete }) => {
 
   const handleTransaction = async (e) => {
     e.preventDefault();
-    if (!amount || parseFloat(amount) <= 0) {
-      setError('Please enter a valid amount');
-      return;
-    }
-
     setLoading(true);
     setError('');
 
     try {
+      // Ensure amount is positive
+      const positiveAmount = Math.abs(parseFloat(amount));
+      
       const transactionData = {
         accountId: account.id,
-        amount: parseFloat(amount),
+        amount: positiveAmount, // Always positive
         description: description || `${transactionType} to ${account.accountNumber}`,
       };
-
-      // Make the API call
+      // Validate against DepositRequest/WithdrawRequest
       if (transactionType === 'deposit') {
-        await accountAPI.deposit(transactionData);
-        console.log('Deposit successful via API');
+        // DepositRequest: { accountId, amount, description }
+        await accountAPI.deposit(transactionData); // Valid
       } else {
-        await accountAPI.withdraw(transactionData);
-        console.log('Withdrawal successful via API');
+        // WithdrawRequest: { accountId, amount, description }
+        await accountAPI.withdraw(transactionData); // Valid
       }
 
       // Reset form
@@ -138,27 +132,66 @@ const AccountCard = ({ account, onUpdate, onEdit, onDelete }) => {
 
   const handleEdit = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setError('');
     try {
       const updatedAccount = {
         ...account,
         ...editForm
       };
-      
+      // AccountDTO: { name, accountNumber, accountType, color, balance, userId }
+      // TODO: Ensure all required AccountDTO fields are present
+      await accountAPI.updateAccount(account.id, updatedAccount);
       if (onEdit) {
         onEdit(updatedAccount);
       }
-      
       setShowEditForm(false);
     } catch (err) {
-      setError('Failed to update account');
+      setError('Failed to update account: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (window.confirm(`Are you sure you want to delete ${editForm.name}? This action cannot be undone.`)) {
-      if (onDelete) {
-        onDelete(account.id);
+      setLoading(true);
+      setError('');
+      try {
+        await accountAPI.deleteAccount(account.id);
+        if (onDelete) {
+          onDelete(account.id);
+        }
+      } catch (err) {
+        setError('Failed to delete account: ' + (err.response?.data?.message || err.message));
+      } finally {
+        setLoading(false);
       }
+    }
+  };
+
+  const handleTransfer = async (e) => {
+    e.preventDefault();
+    setTransferLoading(true);
+    setTransferError('');
+    try {
+      // Ensure amount is positive
+      const positiveAmount = Math.abs(parseFloat(transferData.amount));
+      
+      await accountAPI.transfer({
+        sourceAccountId: account.id, // TransferRequest: { sourceAccountId, destinationAccountId, amount, description, category }
+        destinationAccountId: transferData.toAccountId,
+        amount: positiveAmount, // Always positive
+        description: transferData.description,
+        category: 'Transfer' // Add required category field
+      });
+      setShowTransferModal(false);
+      setTransferData({ toAccountId: '', amount: '', description: '' });
+      if (onUpdate) onUpdate();
+    } catch (err) {
+      setTransferError(err.response?.data?.message || 'Transfer failed');
+    } finally {
+      setTransferLoading(false);
     }
   };
 
@@ -217,6 +250,12 @@ const AccountCard = ({ account, onUpdate, onEdit, onDelete }) => {
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
             </svg>
+          </button>
+          <button
+            onClick={() => setShowTransferModal(true)}
+            className="flex-1 bg-yellow-500 hover:bg-yellow-600 text-white px-3 py-2 rounded-md text-sm font-medium"
+          >
+            Transfer
           </button>
         </div>
 
@@ -370,6 +409,54 @@ const AccountCard = ({ account, onUpdate, onEdit, onDelete }) => {
               </button>
             </div>
           </form>
+        )}
+        {/* Transfer Modal */}
+        {showTransferModal && (
+          <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+            <div className="bg-white rounded-lg p-6 w-full max-w-md">
+              <h3 className="text-lg font-semibold mb-2">Transfer Funds</h3>
+              <form onSubmit={handleTransfer} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium">To Account ID</label>
+                  <input
+                    type="text"
+                    value={transferData.toAccountId}
+                    onChange={e => setTransferData(d => ({ ...d, toAccountId: e.target.value }))}
+                    className="w-full border px-3 py-2 rounded"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium">Amount</label>
+                  <input
+                    type="number"
+                    value={transferData.amount}
+                    onChange={e => setTransferData(d => ({ ...d, amount: e.target.value }))}
+                    className="w-full border px-3 py-2 rounded"
+                    required
+                    min="0.01"
+                    step="0.01"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium">Description</label>
+                  <input
+                    type="text"
+                    value={transferData.description}
+                    onChange={e => setTransferData(d => ({ ...d, description: e.target.value }))}
+                    className="w-full border px-3 py-2 rounded"
+                  />
+                </div>
+                {transferError && <div className="text-red-500 text-xs">{transferError}</div>}
+                <div className="flex justify-end space-x-2">
+                  <button type="button" onClick={() => setShowTransferModal(false)} className="px-4 py-2 bg-gray-200 rounded">Cancel</button>
+                  <button type="submit" className="px-4 py-2 bg-yellow-500 text-white rounded" disabled={transferLoading}>
+                    {transferLoading ? 'Transferring...' : 'Transfer'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -4,34 +4,37 @@ import { format, subMonths } from 'date-fns';
 const SpendingChart = ({ transactions = [] }) => {
   const [chartType, setChartType] = useState('trends');
   const [timeRange, setTimeRange] = useState('6M');
-
-  // Generate sample spending data
-  const generateSpendingData = () => {
-    const months = timeRange === '6M' ? 6 : timeRange === '1Y' ? 12 : 24;
-    const data = [];
-    
-    for (let i = months - 1; i >= 0; i--) {
-      const date = subMonths(new Date(), i);
-      const spending = Math.floor(Math.random() * 3000) + 1000;
-      const income = Math.floor(Math.random() * 2000) + 4000;
-      
-      data.push({
-        date: format(date, 'MMM yyyy'),
-        spending,
-        income,
-        net: income - spending,
-        timestamp: date.getTime()
-      });
-    }
-    
-    return data;
-  };
-
   const [spendingData, setSpendingData] = useState([]);
 
   useEffect(() => {
-    setSpendingData(generateSpendingData());
-  }, [timeRange]);
+    if (transactions && transactions.length > 0) {
+      // Use real transactions to build spending data by month
+      const months = timeRange === '6M' ? 6 : timeRange === '1Y' ? 12 : 24;
+      const now = new Date();
+      const data = [];
+      for (let i = months - 1; i >= 0; i--) {
+        const date = subMonths(now, i);
+        const month = format(date, 'MMM yyyy');
+        const monthTransactions = transactions.filter(t => {
+          const tDate = new Date(t.transactionDate || t.date);
+          return tDate.getMonth() === date.getMonth() && tDate.getFullYear() === date.getFullYear();
+        });
+        const spending = monthTransactions.filter(t => t.type === 'withdraw' || t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
+        const income = monthTransactions.filter(t => t.type === 'deposit' || t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+        data.push({
+          date: month,
+          spending,
+          income,
+          net: income - spending,
+          timestamp: date.getTime()
+        });
+      }
+      setSpendingData(data);
+    } else {
+      // No data available - show empty state
+      setSpendingData([]);
+    }
+  }, [timeRange, transactions]);
 
   // Calculate totals
   const totalSpending = spendingData.reduce((sum, item) => sum + item.spending, 0);
@@ -108,6 +111,11 @@ const SpendingChart = ({ transactions = [] }) => {
       </div>
     );
   };
+
+  // Before rendering the chart, check for valid data
+  if (!spendingData || spendingData.length < 2 || spendingData.some(d => isNaN(d.spending))) {
+    return <div className="h-48 flex items-center justify-center text-gray-500">No data available</div>;
+  }
 
   return (
     <div className="bg-white rounded-lg shadow-lg p-6">

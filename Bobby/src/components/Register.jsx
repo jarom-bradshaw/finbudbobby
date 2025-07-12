@@ -22,7 +22,17 @@ const Register = () => {
     setLoading(true);
     setError('');
 
-    const result = await register(userData);
+    // User: { username, email, password, firstName, lastName }
+    // TODO: Ensure all required User fields are present
+    const userRequest = {
+      username: userData.username,
+      email: userData.email,
+      password: userData.password,
+      firstName: userData.firstName,
+      lastName: userData.lastName
+    };
+
+    const result = await register(userRequest);
     
     if (result.success) {
       setSuccess(true);
@@ -142,8 +152,9 @@ const Register = () => {
           </div>
 
           {error && (
-            <div className="text-red-600 text-sm text-center">
-              {error}
+            <div className="text-red-600 text-sm text-center bg-red-50 border border-red-200 rounded-md p-3">
+              <div className="font-medium mb-1">Registration Error:</div>
+              <div className="text-xs">{error}</div>
             </div>
           )}
 

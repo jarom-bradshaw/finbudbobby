@@ -7,8 +7,7 @@ const AddTransactionModal = ({ isOpen, onClose, onAdd, accounts = [] }) => {
     type: 'expense',
     category: '',
     accountId: '',
-    date: new Date().toISOString().split('T')[0],
-    notes: ''
+    date: new Date().toISOString().split('T')[0]
   });
 
   const categories = [
@@ -29,15 +28,23 @@ const AddTransactionModal = ({ isOpen, onClose, onAdd, accounts = [] }) => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    
+    // Ensure amount is positive
+    const amount = Math.abs(parseFloat(formData.amount) || 0);
+    
+    // Convert date to timestamp format: "yyyy-MM-ddTHH:mm:ss"
+    const transactionDate = formData.date ? `${formData.date}T00:00:00` : null;
+    
+    // TransactionRequest: { accountId, amount, type, category, description, transactionDate }
     const transaction = {
       accountId: parseInt(formData.accountId),
-      type: formData.type,
-      amount: parseFloat(formData.amount) || 0,
-      description: formData.description,
+      amount: amount, // Always positive
+      type: formData.type === 'income' ? 'deposit' : formData.type === 'expense' ? 'withdraw' : 'transfer',
       category: formData.category,
-      date: formData.date,
-      notes: formData.notes
+      description: formData.description,
+      transactionDate: transactionDate
     };
+    
     onAdd(transaction);
     setFormData({
       description: '',
@@ -45,8 +52,7 @@ const AddTransactionModal = ({ isOpen, onClose, onAdd, accounts = [] }) => {
       type: 'expense',
       category: '',
       accountId: '',
-      date: new Date().toISOString().split('T')[0],
-      notes: ''
+      date: new Date().toISOString().split('T')[0]
     });
     onClose();
   };
@@ -175,20 +181,6 @@ const AddTransactionModal = ({ isOpen, onClose, onAdd, accounts = [] }) => {
                 onChange={handleChange}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
                 required
-              />
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Notes (Optional)
-              </label>
-              <textarea
-                name="notes"
-                value={formData.notes}
-                onChange={handleChange}
-                rows="3"
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500"
-                placeholder="Add any additional notes about this transaction"
               />
             </div>
           </div>

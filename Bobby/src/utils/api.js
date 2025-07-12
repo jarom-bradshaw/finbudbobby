@@ -1,8 +1,20 @@
 import axios from 'axios';
 import { getUserFriendlyMessage, logError } from './errorHandler.js';
+import mockApi from './mockApi.js';
+
+// Global fallback prompt function - will be set by the context
+let promptForFallback = null;
+
+// Function to set the fallback prompt function
+export const setFallbackPrompt = (promptFn) => {
+  promptForFallback = promptFn;
+};
 
 // API configuration
 const API_BASE_URL = 'http://localhost:8080/api';
+
+// Flag to use mock API instead of real backend
+const USE_MOCK_API = false; // Set to false to use real backend
 
 // Helper function to get auth token
 const getAuthToken = () => {
@@ -36,962 +48,1742 @@ const handleResponse = async (response) => {
   return response.json();
 };
 
+// Wrapper function to use mock API or real API
+const apiCall = async (realApiCall, mockApiCall, isAuthEndpoint = false) => {
+  if (USE_MOCK_API) {
+    return await mockApiCall();
+  } else {
+    try {
+      return await realApiCall();
+    } catch (error) {
+      // For authentication endpoints, don't fall back to mock API
+      // Instead, re-throw the error so the UI can display the actual error message
+      if (isAuthEndpoint && error.response?.status === 400) {
+        throw error;
+      }
+      
+      console.warn('Real API failed, prompting user for fallback:', error);
+      
+      // If we have a fallback prompt function, use it
+      if (promptForFallback) {
+        return await promptForFallback(realApiCall, mockApiCall, error);
+      }
+      
+      // Fallback to mock API if no prompt function is available
+      console.warn('No fallback prompt available, using mock API');
+      return await mockApiCall();
+    }
+  }
+};
+
 // Authentication API
 export const authAPI = {
   // Login
   login: async (credentials) => {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: 'POST',
-      headers: createHeaders(false),
-      body: JSON.stringify(credentials),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/auth/login`, {
+          method: 'POST',
+          headers: createHeaders(false),
+          body: JSON.stringify(credentials),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.login(credentials),
+      true // isAuthEndpoint
+    );
   },
 
   // Register
   register: async (userData) => {
-    const response = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: 'POST',
-      headers: createHeaders(false),
-      body: JSON.stringify(userData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get user profile
-  getProfile: async () => {
-    const response = await fetch(`${API_BASE_URL}/users/profile`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Update user profile
-  updateProfile: async (profileData) => {
-    const response = await fetch(`${API_BASE_URL}/users/profile`, {
-      method: 'PUT',
-      headers: createHeaders(),
-      body: JSON.stringify(profileData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/auth/register`, {
+          method: 'POST',
+          headers: createHeaders(false),
+          body: JSON.stringify(userData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.register(userData),
+      true // isAuthEndpoint
+    );
   },
 
   // Validate token
   validateToken: async () => {
-    const response = await fetch(`${API_BASE_URL}/auth/validate`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/auth/validate`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.validateToken()
+    );
+  },
+
+  // Logout (mock only)
+  logout: async () => {
+    localStorage.removeItem('authToken');
+    return { status: 'SUCCESS', message: 'Logged out successfully' };
+  }
+};
+
+// Users API
+export const userAPI = {
+  // Get user profile
+  getProfile: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/users/profile`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getProfile()
+    );
+  },
+
+  // Update user profile (full update)
+  updateProfile: async (profileData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/users/profile`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(profileData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateProfile(profileData)
+    );
+  },
+
+  // Partially update user profile
+  patchProfile: async (profileData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/users/profile`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(profileData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateProfile(profileData)
+    );
   },
 
   // Get user by username
   getUserByUsername: async (username) => {
-    const response = await fetch(`${API_BASE_URL}/users/${username}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/users/${username}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getUserByUsername(username)
+    );
   },
 
   // Delete user account
   deleteUserAccount: async () => {
-    const response = await fetch(`${API_BASE_URL}/users/account`, {
-      method: 'DELETE',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/users/account`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteUserAccount()
+    );
+  }
+};
 
-  // Get accounts
+// Accounts API
+export const accountAPI = {
+  // Get user accounts
   getAccounts: async () => {
-    const response = await fetch(`${API_BASE_URL}/accounts`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getAccounts()
+    );
   },
 
   // Create account
   createAccount: async (accountData) => {
-    const response = await fetch(`${API_BASE_URL}/accounts`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(accountData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(accountData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createAccount(accountData)
+    );
   },
 
-  // Update account
+  // Update account (full update)
   updateAccount: async (accountId, accountData) => {
-    const response = await fetch(`${API_BASE_URL}/accounts/${accountId}`, {
-      method: 'PUT',
-      headers: createHeaders(),
-      body: JSON.stringify(accountData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts/${accountId}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(accountData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateAccount(accountId, accountData)
+    );
+  },
+
+  // Partially update account
+  patchAccount: async (accountId, accountData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts/${accountId}`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(accountData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateAccount(accountId, accountData)
+    );
   },
 
   // Delete account
   deleteAccount: async (accountId) => {
-    const response = await fetch(`${API_BASE_URL}/accounts/${accountId}`, {
-      method: 'DELETE',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts/${accountId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteAccount(accountId)
+    );
   },
 
   // Deposit funds
   deposit: async (depositData) => {
-    const response = await fetch(`${API_BASE_URL}/accounts/deposit`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(depositData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts/deposit`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(depositData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deposit(depositData)
+    );
   },
 
   // Withdraw funds
   withdraw: async (withdrawData) => {
-    const response = await fetch(`${API_BASE_URL}/accounts/withdraw`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(withdrawData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts/withdraw`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(withdrawData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.withdraw(withdrawData)
+    );
   },
 
   // Transfer funds
   transfer: async (transferData) => {
-    const response = await fetch(`${API_BASE_URL}/accounts/transfer`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(transferData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/accounts/transfer`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(transferData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.transfer(transferData)
+    );
+  }
+};
+
+// Transactions API
+export const transactionAPI = {
+  // Get recent transactions
+  getTransactions: async (limit = 100) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions?limit=${limit}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getTransactions()
+    );
   },
 
-  // Get transactions
-  getTransactions: async () => {
-    const response = await fetch(`${API_BASE_URL}/transactions`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Create transaction
+  createTransaction: async (transactionData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(transactionData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createTransaction(transactionData)
+    );
   },
 
-  // Get transaction summary
-  getTransactionSummary: async () => {
-    const response = await fetch(`${API_BASE_URL}/transactions/summary`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Get transaction by ID
+  getTransactionById: async (transactionId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/${transactionId}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getTransactions()
+    );
   },
 
-  // Get spending by category
-  getSpendingByCategory: async () => {
-    const response = await fetch(`${API_BASE_URL}/transactions/spending`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Update transaction
+  updateTransaction: async (transactionId, transactionData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/${transactionId}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(transactionData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createTransaction(transactionData)
+    );
+  },
+
+  // Partially update transaction
+  patchTransaction: async (transactionId, transactionData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/${transactionId}`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(transactionData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createTransaction(transactionData)
+    );
+  },
+
+  // Delete transaction
+  deleteTransaction: async (transactionId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/${transactionId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Transaction deleted' })
+    );
+  },
+
+  // Create deposit transaction
+  deposit: async (transactionData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/deposit`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(transactionData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createTransaction(transactionData)
+    );
+  },
+
+  // Create withdrawal transaction
+  withdraw: async (transactionData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/withdraw`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(transactionData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createTransaction(transactionData)
+    );
+  },
+
+  // Transfer between accounts
+  transfer: async (transferData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/transfer`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(transferData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.transfer(transferData)
+    );
   },
 
   // Get transaction trends
-  getTransactionTrends: async () => {
-    const response = await fetch(`${API_BASE_URL}/transactions/trends`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  getTransactionTrends: async (months = 6) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/trends?months=${months}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getTransactionSummary()
+    );
+  },
+
+  // Get transaction summary
+  getTransactionSummary: async (days = 30) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/summary?days=${days}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getTransactionSummary()
+    );
+  },
+
+  // Get spending by category
+  getSpendingByCategory: async (days = 30) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/spending?days=${days}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getSpendingByCategory()
+    );
   },
 
   // Get monthly analysis
-  getMonthlyAnalysis: async () => {
-    const response = await fetch(`${API_BASE_URL}/transactions/monthly`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  getMonthlyAnalysis: async (year = 2024) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/monthly?year=${year}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getTransactionSummary()
+    );
   },
 
   // Get transactions by account
   getTransactionsByAccount: async (accountId) => {
-    const response = await fetch(`${API_BASE_URL}/transactions/account/${accountId}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/account/${accountId}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getTransactions()
+    );
   },
 
-  // Get goals
-  getGoals: async () => {
-    const response = await fetch(`${API_BASE_URL}/goals`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
+  // Delete all transactions for account
+  deleteTransactionsByAccount: async (accountId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/transactions/account/${accountId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Account transactions deleted' })
+    );
+  }
+};
 
-  // Create goal
-  createGoal: async (goalData) => {
-    const response = await fetch(`${API_BASE_URL}/goals`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(goalData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get goal by ID
-  getGoalById: async (goalId) => {
-    const response = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Update goal
-  updateGoal: async (goalId, goalData) => {
-    const response = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
-      method: 'PUT',
-      headers: createHeaders(),
-      body: JSON.stringify(goalData),
-    });
-    return handleResponse(response);
-  },
-
-  // Delete goal
-  deleteGoal: async (goalId) => {
-    const response = await fetch(`${API_BASE_URL}/goals/${goalId}`, {
-      method: 'DELETE',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get goal summary
-  getGoalSummary: async () => {
-    const response = await fetch(`${API_BASE_URL}/goals/summary`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
+// Budgets API
+export const budgetAPI = {
   // Get budgets
   getBudgets: async () => {
-    const response = await fetch(`${API_BASE_URL}/budgets`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getBudgets()
+    );
   },
 
   // Create budget
   createBudget: async (budgetData) => {
-    const response = await fetch(`${API_BASE_URL}/budgets`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(budgetData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(budgetData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createBudget(budgetData)
+    );
   },
 
   // Get budget by ID
-  getBudgetById: async (budgetId) => {
-    const response = await fetch(`${API_BASE_URL}/budgets/${budgetId}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  getBudget: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets/${id}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getBudgets()
+    );
   },
 
   // Update budget
-  updateBudget: async (budgetId, budgetData) => {
-    const response = await fetch(`${API_BASE_URL}/budgets/${budgetId}`, {
-      method: 'PUT',
-      headers: createHeaders(),
-      body: JSON.stringify(budgetData),
-    });
-    return handleResponse(response);
+  updateBudget: async (id, budgetData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets/${id}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(budgetData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateBudget(id, budgetData)
+    );
+  },
+
+  // Partially update budget
+  patchBudget: async (id, budgetData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets/${id}`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(budgetData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateBudget(id, budgetData)
+    );
   },
 
   // Delete budget
-  deleteBudget: async (budgetId) => {
-    const response = await fetch(`${API_BASE_URL}/budgets/${budgetId}`, {
-      method: 'DELETE',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  deleteBudget: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets/${id}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteBudget(id)
+    );
   },
 
   // Get budget summary
   getBudgetSummary: async () => {
-    const response = await fetch(`${API_BASE_URL}/budgets/summary`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/budgets/summary`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getBudgets()
+    );
+  }
+};
+
+// Goals API
+export const goalAPI = {
+  // Get goals
+  getGoals: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getGoals()
+    );
   },
 
-  // Get dashboard
-  getDashboard: async () => {
-    const response = await fetch(`${API_BASE_URL}/dashboard`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Create goal
+  createGoal: async (goalData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(goalData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createGoal(goalData)
+    );
   },
 
-  // Get dashboard summary
-  getDashboardSummary: async () => {
-    const response = await fetch(`${API_BASE_URL}/dashboard/summary`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Get goal by ID
+  getGoal: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals/${id}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getGoals()
+    );
   },
 
-  // Get analytics summary
-  getAnalytics: async () => {
-    const response = await fetch(`${API_BASE_URL}/analytics/summary`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Update goal
+  updateGoal: async (id, goalData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals/${id}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(goalData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateGoal(id, goalData)
+    );
   },
 
-  // Get transaction analytics
-  getTransactionAnalytics: async () => {
-    const response = await fetch(`${API_BASE_URL}/analytics/transactions`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Partially update goal
+  patchGoal: async (id, goalData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals/${id}`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(goalData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateGoal(id, goalData)
+    );
   },
 
-  // Get spending analytics
-  getSpendingAnalytics: async () => {
-    const response = await fetch(`${API_BASE_URL}/analytics/spending`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Delete goal
+  deleteGoal: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals/${id}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteGoal(id)
+    );
   },
 
-  // Get account analytics
-  getAccountAnalytics: async () => {
-    const response = await fetch(`${API_BASE_URL}/analytics/accounts`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
+  // Get goal summary
+  getGoalSummary: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/goals/summary`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getGoals()
+    );
+  }
+};
 
-  // Get financial analysis trends
-  getFinancialTrends: async () => {
-    const response = await fetch(`${API_BASE_URL}/financial-analysis/trends`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get transaction statistics
-  getTransactionStatistics: async () => {
-    const response = await fetch(`${API_BASE_URL}/financial-analysis/statistics`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get spending by month
-  getSpendingByMonth: async () => {
-    const response = await fetch(`${API_BASE_URL}/financial-analysis/spending-by-month`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get income by category
-  getIncomeByCategory: async () => {
-    const response = await fetch(`${API_BASE_URL}/financial-analysis/income-by-category`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Generate financial report
-  generateFinancialReport: async (dateRange) => {
-    const response = await fetch(`${API_BASE_URL}/financial-analysis/report?${new URLSearchParams(dateRange)}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
+// Investments API
+export const investmentAPI = {
   // Get investments
-  getInvestments: async () => {
-    const response = await fetch(`${API_BASE_URL}/investments`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  getInvestments: async (type) => {
+    const url = type ? `${API_BASE_URL}/investments?type=${type}` : `${API_BASE_URL}/investments`;
+    return apiCall(
+      async () => {
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getInvestments()
+    );
   },
 
   // Create investment
   createInvestment: async (investmentData) => {
-    const response = await fetch(`${API_BASE_URL}/investments`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(investmentData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(investmentData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createInvestment(investmentData)
+    );
+  },
+
+  // Get investment by ID
+  getInvestment: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/${id}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getInvestments()
+    );
+  },
+
+  // Update investment
+  updateInvestment: async (id, investmentData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/${id}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(investmentData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateInvestment(id, investmentData)
+    );
+  },
+
+  // Partially update investment
+  patchInvestment: async (id, investmentData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/${id}`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(investmentData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateInvestment(id, investmentData)
+    );
+  },
+
+  // Delete investment
+  deleteInvestment: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/${id}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteInvestment(id)
+    );
+  },
+
+  // Update current price
+  updateCurrentPrice: async (id, currentPrice) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/${id}/update-price?currentPrice=${currentPrice}`, {
+          method: 'POST',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Price updated' })
+    );
   },
 
   // Get investments by date range
-  getInvestmentsByDateRange: async (dateRange) => {
-    const response = await fetch(`${API_BASE_URL}/investments/by-date-range?${new URLSearchParams(dateRange)}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  getInvestmentsByDateRange: async (startDate, endDate) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/by-date-range?startDate=${startDate}&endDate=${endDate}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getInvestments()
+    );
   },
 
   // Get portfolio value
   getPortfolioValue: async () => {
-    const response = await fetch(`${API_BASE_URL}/investments/analytics/portfolio-value`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/analytics/portfolio-value`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 50000 })
+    );
   },
 
   // Get unrealized gain/loss
   getUnrealizedGainLoss: async () => {
-    const response = await fetch(`${API_BASE_URL}/investments/analytics/gain-loss`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/analytics/gain-loss`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 2500 })
+    );
   },
 
   // Get cost basis
   getCostBasis: async () => {
-    const response = await fetch(`${API_BASE_URL}/investments/analytics/cost-basis`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/investments/analytics/cost-basis`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 47500 })
+    );
+  }
+};
 
-  // Update investment price
-  updateInvestmentPrice: async (investmentId, priceData) => {
-    const response = await fetch(`${API_BASE_URL}/investments/${investmentId}/update-price`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(priceData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get debts
+// Debts API
+export const debtAPI = {
+  // Get user debts
   getDebts: async () => {
-    const response = await fetch(`${API_BASE_URL}/debts`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getDebts()
+    );
   },
 
   // Create debt
   createDebt: async (debtData) => {
-    const response = await fetch(`${API_BASE_URL}/debts`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(debtData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(debtData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createDebt(debtData)
+    );
   },
 
-  // Get debt summary
-  getDebtSummary: async () => {
-    const response = await fetch(`${API_BASE_URL}/debts/summary`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Get debt by ID
+  getDebtById: async (debtId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/${debtId}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getDebts()
+    );
   },
 
-  // Get total debt amount
-  getTotalDebtAmount: async () => {
-    const response = await fetch(`${API_BASE_URL}/debts/total-amount`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Update debt
+  updateDebt: async (debtId, debtData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/${debtId}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(debtData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateDebt(debtId, debtData)
+    );
+  },
+
+  // Partially update debt
+  patchDebt: async (debtId, debtData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/${debtId}`, {
+          method: 'PATCH',
+          headers: createHeaders(),
+          body: JSON.stringify(debtData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.updateDebt(debtId, debtData)
+    );
+  },
+
+  // Delete debt
+  deleteDebt: async (debtId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/${debtId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteDebt(debtId)
+    );
+  },
+
+  // Get payment history
+  getPaymentHistory: async (debtId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/${debtId}/payments`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: [] })
+    );
+  },
+
+  // Make a payment
+  makePayment: async (debtId, paymentData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/${debtId}/payments`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(paymentData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Payment successful' })
+    );
   },
 
   // Get total minimum payments
   getTotalMinimumPayments: async () => {
-    const response = await fetch(`${API_BASE_URL}/debts/total-minimum-payments`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/total-minimum-payments`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 1500 })
+    );
   },
 
-  // Get debt payoff timeline
-  getDebtPayoffTimeline: async (strategy) => {
-    const response = await fetch(`${API_BASE_URL}/debts/payoff-timeline?strategy=${strategy}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Get total debt amount
+  getTotalDebtAmount: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/total-amount`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 25000 })
+    );
+  },
+
+  // Get debt summary
+  getDebtSummary: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/summary`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Calculate payoff timeline
+  calculatePayoffTimeline: async (monthlyPaymentAmount, strategy) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/payoff-timeline?monthlyPaymentAmount=${monthlyPaymentAmount}&strategy=${strategy}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
   },
 
   // Get debts by type
-  getDebtsByType: async (type) => {
-    const response = await fetch(`${API_BASE_URL}/debts/by-type?type=${type}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  getDebtsByType: async (debtType) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/by-type?debtType=${debtType}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getDebts()
+    );
   },
 
   // Get debts by priority
   getDebtsByPriority: async (priority) => {
-    const response = await fetch(`${API_BASE_URL}/debts/by-priority?priority=${priority}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/by-priority?priority=${priority}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getDebts()
+    );
   },
 
   // Get debt analysis
   getDebtAnalysis: async () => {
-    const response = await fetch(`${API_BASE_URL}/debts/analysis`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/debts/analysis`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  }
+};
 
-  // Get debt payments
-  getDebtPayments: async (debtId) => {
-    const response = await fetch(`${API_BASE_URL}/debts/${debtId}/payments`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Make debt payment
-  makeDebtPayment: async (debtId, paymentData) => {
-    const response = await fetch(`${API_BASE_URL}/debts/${debtId}/payments`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(paymentData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get debt strategies
-  getDebtStrategies: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Create debt strategy
-  createDebtStrategy: async (strategyData) => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(strategyData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get active debt strategy
-  getActiveDebtStrategy: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies/active`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Activate debt strategy
-  activateDebtStrategy: async (strategyId) => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies/${strategyId}/activate`, {
-      method: 'POST',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Generate snowball strategy
-  generateSnowballStrategy: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies/generate/snowball`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Generate avalanche strategy
-  generateAvalancheStrategy: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies/generate/avalanche`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Compare debt strategies
-  compareDebtStrategies: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-strategies/compare`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get debt reminders
-  getDebtReminders: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Create debt reminder
-  createDebtReminder: async (reminderData) => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(reminderData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get upcoming debt reminders
-  getUpcomingDebtReminders: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/upcoming`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get active debt reminders
-  getActiveDebtReminders: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/active`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get reminders by debt
-  getRemindersByDebt: async (debtId) => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/by-debt/${debtId}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Snooze debt reminder
-  snoozeDebtReminder: async (reminderId, snoozeData) => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/${reminderId}/snooze`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(snoozeData),
-    });
-    return handleResponse(response);
-  },
-
-  // Enable debt reminder
-  enableDebtReminder: async (reminderId) => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/${reminderId}/enable`, {
-      method: 'POST',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Disable debt reminder
-  disableDebtReminder: async (reminderId) => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/${reminderId}/disable`, {
-      method: 'POST',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Generate debt reminders
-  generateDebtReminders: async () => {
-    const response = await fetch(`${API_BASE_URL}/debt-reminders/generate`, {
-      method: 'POST',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get categories
+// Categories API
+export const categoryAPI = {
+  // Get user categories
   getCategories: async () => {
-    const response = await fetch(`${API_BASE_URL}/categories`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: [] })
+    );
   },
 
   // Create category
   createCategory: async (categoryData) => {
-    const response = await fetch(`${API_BASE_URL}/categories`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(categoryData),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(categoryData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Category created' })
+    );
+  },
+
+  // Get category by ID
+  getCategoryById: async (categoryId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories/${categoryId}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Update category
+  updateCategory: async (categoryId, categoryData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories/${categoryId}`, {
+          method: 'PUT',
+          headers: createHeaders(),
+          body: JSON.stringify(categoryData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Category updated' })
+    );
+  },
+
+  // Delete category
+  deleteCategory: async (categoryId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories/${categoryId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Category deleted' })
+    );
   },
 
   // Get system categories
   getSystemCategories: async () => {
-    const response = await fetch(`${API_BASE_URL}/categories/system`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories/system`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: [] })
+    );
   },
 
   // Get categories by type
   getCategoriesByType: async (type) => {
-    const response = await fetch(`${API_BASE_URL}/categories/by-type/${type}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/categories/by-type/${type}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: [] })
+    );
+  }
+};
+
+// Analytics API
+export const analyticsAPI = {
+  // Get analytics (for insights) - using summary endpoint
+  getAnalytics: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/analytics/summary`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getAnalytics()
+    );
+  },
+
+  // Get transaction analytics
+  getTransactionAnalytics: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/analytics/transactions`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getAnalytics()
+    );
+  },
+
+  // Get analytics summary
+  getAnalyticsSummary: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/analytics/summary`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getAnalytics()
+    );
+  },
+
+  // Get spending analytics
+  getSpendingAnalytics: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/analytics/spending`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getSpendingByCategory()
+    );
+  },
+
+  // Get account analytics
+  getAccountAnalytics: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/analytics/accounts`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getAccounts()
+    );
+  }
+};
+
+// Dashboard API
+export const dashboardAPI = {
+  // Get dashboard
+  getDashboard: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/dashboard`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getDashboardSummary()
+    );
+  },
+
+  // Get dashboard summary
+  getDashboardSummary: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/dashboard/summary`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getDashboardSummary()
+    );
+  }
+};
+
+// Monte Carlo API
+export const monteCarloAPI = {
+  // Run risk assessment simulation
+  runRiskAssessment: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/monte-carlo/risk-assessment`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Run retirement planning simulation
+  runRetirementPlanning: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/monte-carlo/retirement-planning`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Run portfolio optimization simulation
+  runPortfolioOptimization: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/monte-carlo/portfolio-optimization`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Get simulations
+  getSimulations: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/monte-carlo/simulations`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: [] })
+    );
+  },
+
+  // Get simulation results
+  getSimulationResults: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/monte-carlo/simulations/${id}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Delete simulation
+  deleteSimulation: async (id) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/monte-carlo/simulations/${id}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Simulation deleted' })
+    );
+  }
+};
+
+// Export API
+export const exportAPI = {
+  // Export transactions
+  exportTransactions: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/transactions`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-1' } })
+    );
+  },
+
+  // Export reports
+  exportReports: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/reports`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-2' } })
+    );
+  },
+
+  // Export investments
+  exportInvestments: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/investments`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-3' } })
+    );
+  },
+
+  // Export goals
+  exportGoals: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/goals`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-4' } })
+    );
+  },
+
+  // Export debts
+  exportDebts: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/debts`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-5' } })
+    );
+  },
+
+  // Export budgets
+  exportBudgets: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/budgets`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-6' } })
+    );
+  },
+
+  // Export all data
+  exportAllData: async (requestData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/all`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(requestData),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: { jobId: 'mock-job-7' } })
+    );
   },
 
   // Get export jobs
   getExportJobs: async () => {
-    const response = await fetch(`${API_BASE_URL}/export/jobs`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/jobs`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: [] })
+    );
   },
 
-  // Get export job status
-  getExportJobStatus: async (jobId) => {
-    const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+  // Get export job
+  getExportJob: async (jobId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
   },
 
   // Cancel export job
   cancelExportJob: async (jobId) => {
-    const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}`, {
-      method: 'DELETE',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', message: 'Job cancelled' })
+    );
+  },
+
+  // Get job status
+  getJobStatus: async (jobId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}/status`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 'COMPLETED' })
+    );
   },
 
   // Get job progress
   getJobProgress: async (jobId) => {
-    const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}/progress`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}/progress`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: 100 })
+    );
   },
 
   // Download export file
   downloadExportFile: async (jobId) => {
-    const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}/download`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Export transactions
-  exportTransactions: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/transactions`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Export reports
-  exportReports: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/reports`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Export investments
-  exportInvestments: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/investments`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Export goals
-  exportGoals: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/goals`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Export debts
-  exportDebts: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/debts`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Export budgets
-  exportBudgets: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/budgets`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Export all data
-  exportAllData: async (exportData) => {
-    const response = await fetch(`${API_BASE_URL}/export/all`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(exportData),
-    });
-    return handleResponse(response);
-  },
-
-  // Get Monte Carlo simulations
-  getMonteCarloSimulations: async () => {
-    const response = await fetch(`${API_BASE_URL}/monte-carlo/simulations`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Get Monte Carlo simulation results
-  getMonteCarloSimulationResults: async (simulationId) => {
-    const response = await fetch(`${API_BASE_URL}/monte-carlo/simulations/${simulationId}`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Delete Monte Carlo simulation
-  deleteMonteCarloSimulation: async (simulationId) => {
-    const response = await fetch(`${API_BASE_URL}/monte-carlo/simulations/${simulationId}`, {
-      method: 'DELETE',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // Run risk assessment simulation
-  runRiskAssessment: async (riskData) => {
-    const response = await fetch(`${API_BASE_URL}/monte-carlo/risk-assessment`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(riskData),
-    });
-    return handleResponse(response);
-  },
-
-  // Run retirement planning simulation
-  runRetirementPlanning: async (retirementData) => {
-    const response = await fetch(`${API_BASE_URL}/monte-carlo/retirement-planning`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(retirementData),
-    });
-    return handleResponse(response);
-  },
-
-  // Run portfolio optimization simulation
-  runPortfolioOptimization: async (portfolioData) => {
-    const response = await fetch(`${API_BASE_URL}/monte-carlo/portfolio-optimization`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify(portfolioData),
-    });
-    return handleResponse(response);
-  },
-
-  // Health check
-  getHealth: async () => {
-    const response = await fetch(`${API_BASE_URL}/health`, {
-      method: 'GET',
-      headers: createHeaders(false),
-    });
-    return handleResponse(response);
-  },
-
-  // AI Chat status
-  getChatStatus: async () => {
-    const response = await fetch(`${API_BASE_URL}/ai-chat/status`, {
-      method: 'GET',
-      headers: createHeaders(),
-    });
-    return handleResponse(response);
-  },
-
-  // AI Chat
-  sendChatMessage: async (message) => {
-    const response = await fetch(`${API_BASE_URL}/ai-chat/chat`, {
-      method: 'POST',
-      headers: createHeaders(),
-      body: JSON.stringify({ message }),
-    });
-    return handleResponse(response);
-  },
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/export/jobs/${jobId}/download`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return response.blob();
+      },
+      () => new Blob(['mock data'], { type: 'application/json' })
+    );
+  }
 };
 
-// Legacy API exports for backward compatibility
-export const accountAPI = authAPI;
-export const transactionAPI = authAPI;
-export const goalAPI = authAPI;
-export const budgetAPI = authAPI;
-export const analyticsAPI = authAPI;
-export const aiAPI = authAPI; 
+// Financial Analysis API
+export const financialAnalysisAPI = {
+  // Get financial trends
+  getFinancialTrends: async (months = 12) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/financial-analysis/trends?months=${months}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Get transaction statistics
+  getTransactionStatistics: async (days = 30) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/financial-analysis/statistics?days=${days}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Get spending by month
+  getSpendingByMonth: async (months = 12) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/financial-analysis/spending-by-month?months=${months}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Generate financial report
+  generateFinancialReport: async (startDate, endDate) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/financial-analysis/report?startDate=${startDate}&endDate=${endDate}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  },
+
+  // Get income by category
+  getIncomeByCategory: async (days = 30) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/financial-analysis/income-by-category?days=${days}`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => ({ status: 'SUCCESS', data: {} })
+    );
+  }
+};
+
+// Notifications API
+export const notificationAPI = {
+  // Get all notifications
+  getNotifications: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/notifications`, {
+          method: 'GET',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getNotifications()
+    );
+  },
+
+  // Mark notification as read
+  markAsRead: async (notificationId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/notifications/${notificationId}/read`, {
+          method: 'PUT',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.markNotificationAsRead(notificationId)
+    );
+  },
+
+  // Mark all notifications as read
+  markAllAsRead: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/notifications/read-all`, {
+          method: 'PUT',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.markAllNotificationsAsRead()
+    );
+  },
+
+  // Delete notification
+  deleteNotification: async (notificationId) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/notifications/${notificationId}`, {
+          method: 'DELETE',
+          headers: createHeaders(),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.deleteNotification(notificationId)
+    );
+  },
+
+  // Create notification
+  createNotification: async (notificationData) => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/notifications`, {
+          method: 'POST',
+          headers: createHeaders(),
+          body: JSON.stringify(notificationData),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.createNotification(notificationData)
+    );
+  }
+};
+
+// Health API
+export const healthAPI = {
+  // Health check
+  getHealth: async () => {
+    return apiCall(
+      async () => {
+        const response = await fetch(`${API_BASE_URL}/health`, {
+          method: 'GET',
+          headers: createHeaders(false),
+        });
+        return handleResponse(response);
+      },
+      () => mockApi.getHealth()
+    );
+  }
+};
+
+// Legacy API exports for backward compatibility (deprecated - use specific APIs instead)
+export const aiAPI = authAPI; // TODO: Replace with actual AI API when implemented 

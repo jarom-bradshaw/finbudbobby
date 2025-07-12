@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authAPI } from '../utils/api';
+import { Link, useLocation } from 'react-router-dom';
+import DesktopSidebar from './DesktopSidebar';
+import MobileSidebar from './MobileSidebar';
+import PageHeader from './PageHeader';
+import PageFooter from './PageFooter';
+
 
 const APITest = () => {
   const { user, login, logout } = useAuth();
@@ -12,6 +18,7 @@ const APITest = () => {
   });
   const [testProgress, setTestProgress] = useState(0);
   const [totalTests, setTotalTests] = useState(0);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const testEndpoints = async () => {
     setIsRunning(true);
@@ -1052,9 +1059,29 @@ const APITest = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto p-6">
+    <>
+      <DesktopSidebar />
+      <MobileSidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <div className="lg:pl-64 flex flex-col flex-1 min-h-screen">
+        <PageHeader />
+        {/* Hamburger button for mobile */}
+        <div className="sticky top-0 z-10 lg:hidden pl-1 pt-1 sm:pl-3 sm:pt-3 bg-gray-100">
+          <button
+            type="button"
+            className="-ml-0.5 -mt-0.5 h-12 w-12 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
+            onClick={() => setIsSidebarOpen(true)}
+          >
+            <span className="sr-only">Open sidebar</span>
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+        {/* Main content */}
+        <main className="flex-1">
+          <div className="max-w-7xl mx-auto p-6">
       <div className="bg-white rounded-lg shadow-lg p-6">
-        <h1 className="text-3xl font-bold text-gray-800 mb-6">🚀 Comprehensive API Integration Test Suite</h1>
+              <h1 className="text-3xl font-bold text-gray-800 mb-6">🚀 Comprehensive API Integration Test Suite</h1>
         
         {/* Credentials Section */}
         <div className="mb-6 p-4 bg-gray-50 rounded-lg">
@@ -1094,49 +1121,49 @@ const APITest = () => {
             disabled={isRunning}
             className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-            {isRunning ? `Running Tests... ${testProgress}%` : '🚀 Run All API Tests'}
+                    {isRunning ? `Running Tests... ${testProgress}%` : '🚀 Run All API Tests'}
         </button>
         <button
-            onClick={() => {
-              setTestResults({});
-              setTestProgress(0);
-            }}
+                    onClick={() => {
+                      setTestResults({});
+                      setTestProgress(0);
+                    }}
             className="px-6 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700"
         >
             Clear Results
         </button>
       </div>
 
-        {/* Progress Bar */}
-        {isRunning && (
-          <div className="mb-6">
-            <div className="w-full bg-gray-200 rounded-full h-2.5">
-              <div 
-                className="bg-blue-600 h-2.5 rounded-full transition-all duration-300" 
-                style={{ width: `${testProgress}%` }}
-              ></div>
-            </div>
-            <div className="text-sm text-gray-600 mt-2">
-              Progress: {testProgress}% ({Math.round((testProgress / 100) * totalTests)}/{totalTests} tests)
-            </div>
-          </div>
-        )}
+              {/* Progress Bar */}
+              {isRunning && (
+                <div className="mb-6">
+                  <div className="w-full bg-gray-200 rounded-full h-2.5">
+                    <div 
+                      className="bg-blue-600 h-2.5 rounded-full transition-all duration-300" 
+                      style={{ width: `${testProgress}%` }}
+                    ></div>
+                  </div>
+                  <div className="text-sm text-gray-600 mt-2">
+                    Progress: {testProgress}% ({Math.round((testProgress / 100) * totalTests)}/{totalTests} tests)
+                  </div>
+                </div>
+              )}
 
         {/* Test Results */}
         {Object.keys(testResults).length > 0 && (
           <div className="space-y-6">
             <h2 className="text-xl font-semibold">Test Results by Category</h2>
             
-            {Object.entries(categorizeTests()).map(([category, tests]) => {
-              const stats = getCategoryStats(category);
-              return (
+                  {Object.entries(categorizeTests()).map(([category, tests]) => {
+                    const stats = getCategoryStats(category);
+                    return (
               <div key={category} className={`border rounded-lg p-4 ${getCategoryColor(category)}`}>
-                  <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-lg font-medium">{category}</h3>
-                    <div className="text-sm text-gray-600">
-                      {stats.passed}/{stats.total} passed ({stats.percentage}%)
-                    </div>
-                  </div>
+                          <div className="flex items-center justify-between mb-3">
+                            <h3 className="text-lg font-medium">{category}</h3>
+                            <div className="text-sm text-gray-600">
+                              {stats.passed}/{stats.total} passed ({stats.percentage}%)
+                            </div>
+                          </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {tests.map((testName) => {
                     const result = testResults[testName];
@@ -1165,8 +1192,8 @@ const APITest = () => {
                   })}
                 </div>
           </div>
-              );
-            })}
+                    );
+                  })}
       </div>
         )}
 
@@ -1192,6 +1219,10 @@ const APITest = () => {
         )}
       </div>
     </div>
+        </main>
+        <PageFooter />
+      </div>
+    </>
   );
 };
 

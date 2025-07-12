@@ -1,36 +1,40 @@
 import React, { useState, useEffect } from 'react';
 import { format, subMonths } from 'date-fns';
 
-const NetWorthChart = ({ data, timeRange = '6M' }) => {
+const NetWorthChart = ({ data = [], timeRange = '6M' }) => {
   const [chartData, setChartData] = useState([]);
   const [selectedRange, setSelectedRange] = useState(timeRange);
 
-  // Generate sample data for demonstration
   useEffect(() => {
-    const generateSampleData = () => {
+    if (data && data.length > 0) {
+      // Use real account data to calculate net worth
+      const totalNetWorth = data.reduce((sum, acc) => sum + (acc.balance || 0), 0);
+      
+      // Create historical data points (simplified - in real app would use actual historical data)
       const months = selectedRange === '6M' ? 6 : selectedRange === '1Y' ? 12 : 24;
-      const data = [];
-      let currentNetWorth = 50000;
+      const chartDataPoints = [];
       
       for (let i = months - 1; i >= 0; i--) {
         const date = subMonths(new Date(), i);
-        const growth = (Math.random() - 0.4) * 0.1;
-        currentNetWorth *= (1 + growth);
-        
-        data.push({
-          date: format(date, 'MMM yyyy'),
-          netWorth: Math.round(currentNetWorth),
-          assets: Math.round(currentNetWorth * 1.2),
-          liabilities: Math.round(currentNetWorth * 0.2),
+        const monthName = format(date, 'MMM yyyy');
+        // For demo, assume linear growth. In real app, would use actual historical balances
+        const growthFactor = 1 + (i * 0.02); // 2% monthly growth for demo
+        const netWorth = totalNetWorth * growthFactor;
+        chartDataPoints.push({
+          date: monthName,
+          netWorth: Math.round(netWorth),
+          assets: Math.round(netWorth * 1.2),
+          liabilities: Math.round(netWorth * 0.2),
           timestamp: date.getTime()
         });
       }
       
-      return data;
-    };
-
-    setChartData(generateSampleData());
-  }, [selectedRange]);
+      setChartData(chartDataPoints);
+    } else {
+      // No data available - show empty state
+      setChartData([]);
+    }
+  }, [selectedRange, data]);
 
   // Calculate growth rate
   const calculateGrowthRate = () => {
@@ -90,6 +94,11 @@ const NetWorthChart = ({ data, timeRange = '6M' }) => {
 
   const growthRate = calculateGrowthRate();
   const isPositive = parseFloat(growthRate) >= 0;
+
+  // Before rendering the chart, check for valid data
+  if (!chartData || chartData.length < 2 || chartData.some(d => isNaN(d.netWorth))) {
+    return <div className="h-48 flex items-center justify-center text-gray-500">No data available</div>;
+  }
 
   return (
     <div className="bg-white rounded-lg shadow-lg p-6">

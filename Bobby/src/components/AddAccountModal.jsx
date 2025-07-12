@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
+import { accountAPI } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
 
 const AddAccountModal = ({ isOpen, onClose, onAdd }) => {
+  const { user } = useAuth();
   const [formData, setFormData] = useState({
     name: '',
     accountType: '',
@@ -26,7 +29,7 @@ const AddAccountModal = ({ isOpen, onClose, onAdd }) => {
     { code: 'CAD', symbol: 'C$', name: 'Canadian Dollar' }
   ];
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const account = {
       name: formData.name,
@@ -35,7 +38,18 @@ const AddAccountModal = ({ isOpen, onClose, onAdd }) => {
       accountNumber: formData.accountNumber || `ACC${Date.now()}`,
       color: formData.color
     };
-    onAdd(account);
+    // AccountDTO: { name, accountNumber, accountType, balance, color, userId }
+    const accountDTO = {
+      ...account,
+      userId: user?.id || 1 // Get userId from auth context
+    };
+    
+    try {
+      await accountAPI.createAccount(accountDTO);
+      if (onAdd) onAdd(account);
+    } catch (err) {
+      // Optionally show error to user
+    }
     setFormData({ name: '', accountType: '', balance: '', accountNumber: '', color: '#3B82F6' });
     onClose();
   };

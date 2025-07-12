@@ -68,3 +68,126 @@ button:focus-visible {
     background-color: #f9f9f9;
   }
 } */
+
+/* Accessibility Features */
+.high-contrast {
+  --tw-bg-opacity: 1;
+  background-color: rgb(0 0 0 / var(--tw-bg-opacity));
+  color: rgb(255 255 255 / 1);
+}
+
+.high-contrast * {
+  background-color: rgb(0 0 0 / var(--tw-bg-opacity)) !important;
+  color: rgb(255 255 255 / 1) !important;
+  border-color: rgb(255 255 255 / 1) !important;
+}
+
+.high-contrast button,
+.high-contrast input,
+.high-contrast select,
+.high-contrast textarea {
+  background-color: rgb(255 255 255 / 1) !important;
+  color: rgb(0 0 0 / 1) !important;
+  border: 2px solid rgb(255 255 255 / 1) !important;
+}
+
+.high-contrast .bg-white {
+  background-color: rgb(0 0 0 / 1) !important;
+}
+
+.high-contrast .text-gray-900 {
+  color: rgb(255 255 255 / 1) !important;
+}
+
+.high-contrast .text-gray-600 {
+  color: rgb(200 200 200 / 1) !important;
+}
+
+.high-contrast .bg-gray-100 {
+  background-color: rgb(50 50 50 / 1) !important;
+}
+
+.high-contrast .bg-gray-200 {
+  background-color: rgb(100 100 100 / 1) !important;
+}
+
+.high-contrast .shadow {
+  box-shadow: 0 4px 6px -1px rgb(255 255 255 / 0.3) !important;
+}
+
+.large-text {
+  font-size: 1.1em;
+}
+
+.large-text h1 {
+  font-size: 2.2em !important;
+}
+
+.large-text h2 {
+  font-size: 1.8em !important;
+}
+
+.large-text h3 {
+  font-size: 1.4em !important;
+}
+
+.large-text p,
+.large-text span,
+.large-text div {
+  font-size: 1.1em !important;
+}
+
+.large-text button,
+.large-text input,
+.large-text select,
+.large-text textarea {
+  font-size: 1.05em !important;
+  padding: 0.7em 1.3em !important;
+}
+
+.reduced-motion * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+.reduced-motion button,
+.reduced-motion input,
+.reduced-motion select,
+.reduced-motion textarea {
+  transition: none !important;
+}
+
+.focus-visible *:focus {
+  outline: 3px solid rgb(59 130 246 / 1) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgb(59 130 246 / 0.3) !important;
+}
+
+.focus-visible button:focus,
+.focus-visible input:focus,
+.focus-visible select:focus,
+.focus-visible textarea:focus {
+  outline: 4px solid rgb(59 130 246 / 1) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 4px rgb(59 130 246 / 0.4) !important;
+}
+
+/* Chat bubble tail */
+/* (Handled inline with utility classes for now) */
+
+/* Fade-in animation for chat messages */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-fade-in {
+  animation: fadeIn 0.4s ease;
+}
+
+/* Subtle hover effects for buttons and sidebar items */
+button:hover, .group:hover {
+  box-shadow: 0 2px 8px 0 rgba(99, 102, 241, 0.08);
+  background-color: #f5f7ff;
+}

@@ -1,578 +1,843 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { analyticsAPI } from '../utils/api';
-import LoadingSkeleton from './LoadingSkeleton';
+import { Link, useLocation } from 'react-router-dom';
+import { analyticsAPI, transactionAPI, dashboardAPI, accountAPI } from '../utils/api';
+import DesktopSidebar from './DesktopSidebar';
+import MobileSidebar from './MobileSidebar';
 import PageHeader from './PageHeader';
-
-// Mock data for fallback (keeping for demo purposes)
-const MOCK_ANALYTICS_DATA = {
-  spending: {
-    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
-    datasets: [
-      {
-        label: 'Expenses',
-        data: [1200, 1350, 1100, 1400, 1250, 1300],
-        borderColor: 'rgb(239, 68, 68)',
-        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-        tension: 0.4
-      },
-      {
-        label: 'Income',
-        data: [2500, 2500, 2500, 2500, 2500, 2500],
-        borderColor: 'rgb(34, 197, 94)',
-        backgroundColor: 'rgba(34, 197, 94, 0.1)',
-        tension: 0.4
-      }
-    ]
-  },
-  budget: {
-    categories: ['Food', 'Transport', 'Entertainment', 'Utilities', 'Shopping'],
-    budgeted: [400, 200, 150, 300, 200],
-    actual: [450, 180, 200, 280, 350],
-    colors: ['#ef4444', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899']
-  },
-  income: {
-    labels: ['Salary', 'Freelance', 'Investment', 'Other'],
-    data: [75, 15, 8, 2],
-    colors: ['#10b981', '#3b82f6', '#f59e0b', '#6b7280']
-  },
-  categories: {
-    labels: ['Food & Dining', 'Transportation', 'Shopping', 'Entertainment', 'Healthcare', 'Utilities'],
-    data: [25, 18, 15, 12, 10, 20],
-    colors: ['#ef4444', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981']
-  }
-};
+import PageFooter from './PageFooter';
 
 const Analytics = () => {
+  const [analyticsData, setAnalyticsData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedPeriod, setSelectedPeriod] = useState('month');
-  const [selectedChart, setSelectedChart] = useState('spending');
-  const [analyticsData, setAnalyticsData] = useState(MOCK_ANALYTICS_DATA);
-  const { user } = useAuth();
-
-  const periods = [
-    { value: 'week', label: 'This Week' },
-    { value: 'month', label: 'This Month' },
-    { value: 'quarter', label: 'This Quarter' },
-    { value: 'year', label: 'This Year' }
-  ];
-
-  const chartTypes = [
-    { value: 'spending', label: 'Spending Trends', icon: '📊' },
-    { value: 'budget', label: 'Budget vs Actual', icon: '🎯' },
-    { value: 'income', label: 'Income Analysis', icon: '💰' },
-    { value: 'categories', label: 'Category Breakdown', icon: '📈' }
-  ];
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview'); // overview, trends, cashflow, networth, reports, export
+  const [dateRange, setDateRange] = useState('3months'); // 1month, 3months, 6months, 1year, custom
+  const [customDateRange, setCustomDateRange] = useState({ start: '', end: '' });
 
   useEffect(() => {
-    loadAnalytics();
-  }, [selectedPeriod]);
-
   const loadAnalytics = async () => {
     try {
       setLoading(true);
-      console.log('Loading analytics from real APIs...');
-      
-      // Try to load real data from multiple analytics APIs
-      const [summaryResponse, spendingResponse, transactionsResponse, accountsResponse] = await Promise.allSettled([
-        analyticsAPI.getAnalytics(),
-        analyticsAPI.getSpendingAnalytics(),
-        analyticsAPI.getTransactionAnalytics(),
-        analyticsAPI.getAccountAnalytics()
-      ]);
-
-      // Process summary data
-      let summaryData = null;
-      if (summaryResponse.status === 'fulfilled' && summaryResponse.value.status === 'SUCCESS') {
-        summaryData = summaryResponse.value.data;
-      }
-
-      // Process spending analytics
-      let spendingData = null;
-      if (spendingResponse.status === 'fulfilled' && spendingResponse.value.status === 'SUCCESS') {
-        spendingData = spendingResponse.value.data;
-      }
-
-      // Process transaction analytics
-      let transactionData = null;
-      if (transactionsResponse.status === 'fulfilled' && transactionsResponse.value.status === 'SUCCESS') {
-        transactionData = transactionsResponse.value.data;
-      }
-
-      // Process account analytics
-      let accountData = null;
-      if (accountsResponse.status === 'fulfilled' && accountsResponse.value.status === 'SUCCESS') {
-        accountData = accountsResponse.value.data;
-      }
-
-      // Check if we have any real data
-      const hasRealData = summaryData || spendingData || transactionData || accountData;
-      
-      if (hasRealData) {
-        console.log('Using real analytics data:', { summaryData, spendingData, transactionData, accountData });
-        
-        // Transform real data to match expected format
-        const realAnalyticsData = transformRealDataToMockFormat(summaryData, spendingData, transactionData, accountData);
-        setAnalyticsData(realAnalyticsData);
         setError('');
-      } else {
-        console.log('No real analytics data available, using mock data as fallback');
-        setAnalyticsData(MOCK_ANALYTICS_DATA);
-        setError('Using demo data - real data unavailable');
-      }
+
+        // Fetch all analytics data in parallel
+        const [
+          analyticsSummary,
+          transactionAnalytics,
+          spendingAnalytics,
+          accountAnalytics,
+          transactionSummary,
+          spendingByCategory,
+          dashboardSummary,
+          accounts
+        ] = await Promise.all([
+          analyticsAPI.getAnalyticsSummary().catch(() => ({ data: {} })),
+          analyticsAPI.getTransactionAnalytics().catch(() => ({ data: [] })),
+          analyticsAPI.getSpendingAnalytics().catch(() => ({ data: {} })),
+          analyticsAPI.getAccountAnalytics().catch(() => ({ data: [] })),
+          transactionAPI.getTransactionSummary().catch(() => ({ data: {} })),
+          transactionAPI.getSpendingByCategory().catch(() => ({ data: {} })),
+          dashboardAPI.getDashboardSummary().catch(() => ({ data: {} })),
+          accountAPI.getAccounts().catch(() => ({ data: [] }))
+        ]);
+
+        // Calculate net worth from accounts
+        const netWorth = accounts.data?.reduce((total, account) => total + (account.balance || 0), 0) || 0;
+
+        // Calculate monthly income and expenses from transaction summary
+        const monthlyIncome = transactionSummary.data?.monthlyIncome || 0;
+        const monthlyExpenses = transactionSummary.data?.monthlyExpenses || 0;
+        const savingsRate = monthlyIncome > 0 ? ((monthlyIncome - monthlyExpenses) / monthlyIncome * 100).toFixed(1) : 0;
+
+        // Get top spending category
+        const spendingCategories = spendingByCategory.data || {};
+        const topSpendingCategory = Object.keys(spendingCategories).length > 0 
+          ? Object.entries(spendingCategories).sort(([,a], [,b]) => b - a)[0][0]
+          : 'N/A';
+
+        // Get top income source (simplified - could be enhanced with more detailed transaction analysis)
+        const topIncomeSource = 'Salary'; // This would need more detailed transaction analysis
+
+        // Generate historical data for trends
+        const historicalData = generateHistoricalData(transactionAnalytics.data || [], accounts.data || []);
+
+        // Combine all data
+        const combinedData = {
+          netWorth,
+          monthlyIncome,
+          monthlyExpenses,
+          savingsRate,
+          topSpendingCategory,
+          topIncomeSource,
+          transactionCount: transactionAnalytics.data?.length || 0,
+          accountCount: accounts.data?.length || 0,
+          spendingByCategory: spendingCategories,
+          recentTransactions: transactionAnalytics.data?.slice(0, 5) || [],
+          accountBalances: accounts.data?.map(acc => ({
+            name: acc.name,
+            balance: acc.balance,
+            type: acc.accountType
+          })) || [],
+          analyticsSummary: analyticsSummary.data || {},
+          dashboardData: dashboardSummary.data || {},
+          historicalData,
+          cashFlowData: generateCashFlowData(transactionAnalytics.data || []),
+          netWorthHistory: generateNetWorthHistory(accounts.data || [], transactionAnalytics.data || [])
+        };
+
+        setAnalyticsData(combinedData);
     } catch (err) {
-      console.error('Analytics API error:', err);
-      console.log('Falling back to mock data due to error');
-      setAnalyticsData(MOCK_ANALYTICS_DATA);
-      setError('Using demo data - API error: ' + (err.response?.data?.error || err.message));
+        console.error('Error loading analytics:', err);
+        setError('Failed to load analytics data. Please try again.');
+        setAnalyticsData(null);
     } finally {
       setLoading(false);
     }
   };
 
-  const transformRealDataToMockFormat = (summary, spending, transactions, accounts) => {
-    // Transform real API data to match the expected mock format
-    // This is a simplified transformation - adjust based on actual API response structure
+    loadAnalytics();
+  }, []);
+
+  // Generate historical data for trends
+  const generateHistoricalData = (transactions, accounts) => {
+    const months = 12;
+    const data = [];
+    const currentDate = new Date();
     
-    const transformed = { ...MOCK_ANALYTICS_DATA };
-    
-    // Transform spending data if available
-    if (spending && typeof spending === 'object') {
-      const categories = Object.keys(spending);
-      const amounts = Object.values(spending);
-      transformed.categories = {
-        labels: categories,
-        data: amounts,
-        colors: ['#ef4444', '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'].slice(0, categories.length)
-      };
-    }
-    
-    // Transform transaction data if available
-    if (transactions && Array.isArray(transactions)) {
-      // Group transactions by month and calculate totals
-      const monthlyData = transactions.reduce((acc, txn) => {
-        const month = new Date(txn.createdAt || txn.date).toLocaleDateString('en-US', { month: 'short' });
-        if (!acc[month]) acc[month] = { income: 0, expenses: 0 };
-        
-        const amount = Math.abs(txn.amount || 0);
-        if (txn.type === 'deposit' || txn.amount > 0) {
-          acc[month].income += amount;
-        } else {
-          acc[month].expenses += amount;
-        }
-        return acc;
-      }, {});
+    for (let i = months - 1; i >= 0; i--) {
+      const date = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1);
+      const monthTransactions = transactions.filter(t => {
+        const transactionDate = new Date(t.transactionDate);
+        return transactionDate.getMonth() === date.getMonth() && 
+               transactionDate.getFullYear() === date.getFullYear();
+      });
       
-      const months = Object.keys(monthlyData);
-      transformed.spending = {
-        labels: months,
-        datasets: [
-          {
-            label: 'Expenses',
-            data: months.map(month => monthlyData[month].expenses),
-            borderColor: 'rgb(239, 68, 68)',
-            backgroundColor: 'rgba(239, 68, 68, 0.1)',
-            tension: 0.4
-          },
-          {
-            label: 'Income',
-            data: months.map(month => monthlyData[month].income),
-            borderColor: 'rgb(34, 197, 94)',
-            backgroundColor: 'rgba(34, 197, 94, 0.1)',
-            tension: 0.4
-          }
-        ]
-      };
+      const income = monthTransactions
+        .filter(t => t.type === 'deposit')
+        .reduce((sum, t) => sum + (t.amount || 0), 0);
+      
+      const expenses = monthTransactions
+        .filter(t => t.type === 'withdrawal')
+        .reduce((sum, t) => sum + (t.amount || 0), 0);
+      
+      data.push({
+        month: date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+        income,
+        expenses,
+        net: income - expenses,
+        transactionCount: monthTransactions.length
+      });
     }
     
-    return transformed;
+    return data;
   };
 
-  const getMockData = () => {
-    return analyticsData;
+  // Generate cash flow data
+  const generateCashFlowData = (transactions) => {
+    const categories = {};
+    transactions.forEach(transaction => {
+      const category = transaction.category || 'Uncategorized';
+      if (!categories[category]) {
+        categories[category] = { income: 0, expenses: 0 };
+      }
+      if (transaction.type === 'deposit') {
+        categories[category].income += transaction.amount || 0;
+      } else {
+        categories[category].expenses += transaction.amount || 0;
+      }
+    });
+    
+    return Object.entries(categories).map(([category, data]) => ({
+      category,
+      income: data.income,
+      expenses: data.expenses,
+      net: data.income - data.expenses
+    })).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
   };
 
-  const calculateFinancialHealth = () => {
-    const data = getMockData();
-    const totalIncome = data.spending.datasets[1].data.reduce((a, b) => a + b, 0);
-    const totalExpenses = data.spending.datasets[0].data.reduce((a, b) => a + b, 0);
-    const savingsRate = ((totalIncome - totalExpenses) / totalIncome) * 100;
+  // Generate net worth history
+  const generateNetWorthHistory = (accounts, transactions) => {
+    const months = 12;
+    const data = [];
+    const currentDate = new Date();
     
-    let score = 0;
-    let feedback = [];
-    
-    // Savings rate scoring
-    if (savingsRate >= 20) {
-      score += 30;
-      feedback.push('Excellent savings rate!');
-    } else if (savingsRate >= 10) {
-      score += 20;
-      feedback.push('Good savings rate, room for improvement.');
-    } else if (savingsRate >= 0) {
-      score += 10;
-      feedback.push('Positive savings, but could save more.');
-    } else {
-      feedback.push('Spending more than income - needs attention.');
+    for (let i = months - 1; i >= 0; i--) {
+      const date = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1);
+      const monthTransactions = transactions.filter(t => {
+        const transactionDate = new Date(t.transactionDate);
+        return transactionDate.getMonth() === date.getMonth() && 
+               transactionDate.getFullYear() === date.getFullYear();
+      });
+      
+      const netWorth = accounts.reduce((total, account) => {
+        const accountTransactions = monthTransactions.filter(t => t.accountId === account.id);
+        const accountChange = accountTransactions.reduce((sum, t) => {
+          return sum + (t.type === 'deposit' ? t.amount : -t.amount);
+        }, 0);
+        return total + (account.balance || 0) + accountChange;
+      }, 0);
+      
+      data.push({
+        month: date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+        netWorth
+      });
     }
     
-    // Budget adherence scoring
-    const budgetData = data.budget;
-    const budgetAdherence = budgetData.actual.reduce((sum, actual, i) => {
-      const budgeted = budgetData.budgeted[i];
-      return sum + Math.max(0, (budgeted - actual) / budgeted);
-    }, 0) / budgetData.actual.length * 100;
+    return data;
+  };
+
+  // Format currency
+  const formatCurrency = (amount) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD'
+    }).format(amount || 0);
+  };
+
+  // Export data functions
+  const exportToCSV = (data, filename) => {
+    const csvContent = "data:text/csv;charset=utf-8," + data;
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const exportTransactions = () => {
+    if (!analyticsData?.recentTransactions) return;
     
-    if (budgetAdherence >= 80) {
-      score += 40;
-      feedback.push('Great budget adherence!');
-    } else if (budgetAdherence >= 60) {
-      score += 25;
-      feedback.push('Moderate budget adherence.');
-    } else {
-      feedback.push('Budget adherence needs improvement.');
-    }
+    const headers = "Date,Description,Amount,Type,Category\n";
+    const rows = analyticsData.recentTransactions.map(t => 
+      `${new Date(t.transactionDate).toLocaleDateString()},"${t.description || ''}",${t.amount},${t.type},${t.category || ''}`
+    ).join('\n');
     
-    // Expense diversity scoring
-    const categoryData = data.categories;
-    const maxCategory = Math.max(...categoryData.data);
-    const diversityScore = (100 - (maxCategory / categoryData.data.reduce((a, b) => a + b, 0)) * 100);
+    exportToCSV(headers + rows, 'transactions.csv');
+  };
+
+  const exportNetWorth = () => {
+    if (!analyticsData?.netWorthHistory) return;
     
-    if (diversityScore >= 70) {
-      score += 30;
-      feedback.push('Well-diversified spending categories.');
-    } else if (diversityScore >= 50) {
-      score += 20;
-      feedback.push('Moderate spending diversity.');
-    } else {
-      feedback.push('Spending is concentrated in few categories.');
-    }
+    const headers = "Month,Net Worth\n";
+    const rows = analyticsData.netWorthHistory.map(h => 
+      `${h.month},${h.netWorth}`
+    ).join('\n');
     
-    return {
-      score: Math.min(score, 100),
-      feedback,
-      savingsRate: savingsRate.toFixed(1),
-      budgetAdherence: budgetAdherence.toFixed(1),
-      diversityScore: diversityScore.toFixed(1)
-    };
+    exportToCSV(headers + rows, 'net-worth-history.csv');
   };
 
-  const renderSpendingChart = () => {
-    const data = getMockData().spending;
-    return (
-      <div className="bg-white p-6 rounded-lg shadow">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Spending vs Income Trend</h3>
-        <div className="h-64 flex items-center justify-center">
-          <div className="text-center">
-            <div className="text-4xl mb-2">📊</div>
-            <div className="text-gray-500">Interactive chart would be here</div>
-            <div className="text-sm text-gray-400 mt-2">Using Chart.js or Recharts</div>
-          </div>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-4">
-          <div className="text-center">
-            <div className="text-2xl font-bold text-red-600">
-              ${data.datasets[0].data.reduce((a, b) => a + b, 0).toLocaleString()}
-            </div>
-            <div className="text-sm text-gray-500">Total Expenses</div>
-          </div>
-          <div className="text-center">
-            <div className="text-2xl font-bold text-green-600">
-              ${data.datasets[1].data.reduce((a, b) => a + b, 0).toLocaleString()}
-            </div>
-            <div className="text-sm text-gray-500">Total Income</div>
-          </div>
-        </div>
-      </div>
-    );
-  };
+  // Summary cards with real data
+  const summaryCards = [
+    {
+      label: 'Net Worth',
+      value: formatCurrency(analyticsData?.netWorth),
+      icon: '💰',
+      color: 'bg-green-100 text-green-800',
+      change: analyticsData?.analyticsSummary?.netWorthChange || 0
+    },
+    {
+      label: 'Monthly Income',
+      value: formatCurrency(analyticsData?.monthlyIncome),
+      icon: '💰',
+      color: 'bg-blue-100 text-blue-800',
+      change: analyticsData?.analyticsSummary?.incomeChange || 0
+    },
+    {
+      label: 'Monthly Expenses',
+      value: formatCurrency(analyticsData?.monthlyExpenses),
+      icon: '💸',
+      color: 'bg-red-100 text-red-800',
+      change: analyticsData?.analyticsSummary?.expenseChange || 0
+    },
+    {
+      label: 'Savings Rate',
+      value: `${analyticsData?.savingsRate || 0}%`,
+      icon: '🏦',
+      color: 'bg-yellow-100 text-yellow-800',
+      change: analyticsData?.analyticsSummary?.savingsRateChange || 0
+    },
+  ];
 
-  const renderBudgetChart = () => {
-    const data = getMockData().budget;
-    return (
-      <div className="bg-white p-6 rounded-lg shadow">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Budget vs Actual</h3>
-        <div className="space-y-4">
-          {data.categories.map((category, index) => {
-            const budgeted = data.budgeted[index];
-            const actual = data.actual[index];
-            const percentage = (actual / budgeted) * 100;
-            const isOverBudget = actual > budgeted;
-            
-            return (
-              <div key={category} className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span className="font-medium">{category}</span>
-                  <span className={`font-medium ${isOverBudget ? 'text-red-600' : 'text-green-600'}`}>
-                    ${actual} / ${budgeted}
-                  </span>
-                </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                  <div
-                    className={`h-2 rounded-full ${isOverBudget ? 'bg-red-500' : 'bg-green-500'}`}
-                    style={{ width: `${Math.min(percentage, 100)}%` }}
-                  ></div>
-                </div>
-                <div className="text-xs text-gray-500">
-                  {percentage.toFixed(1)}% of budget used
-                  {isOverBudget && ` (${(actual - budgeted).toFixed(0)} over)`}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
+  // Generate spending chart data
+  const spendingChartData = analyticsData?.spendingByCategory ? 
+    Object.entries(analyticsData.spendingByCategory).map(([category, amount]) => ({
+      category,
+      amount,
+      percentage: ((amount / Object.values(analyticsData.spendingByCategory).reduce((a, b) => a + b, 0)) * 100).toFixed(1)
+    })).sort((a, b) => b.amount - a.amount) : [];
 
-  const renderIncomeChart = () => {
-    const data = getMockData().income;
-    return (
-      <div className="bg-white p-6 rounded-lg shadow">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Income Sources</h3>
-        <div className="h-64 flex items-center justify-center">
-          <div className="text-center">
-            <div className="text-4xl mb-2">💰</div>
-            <div className="text-gray-500">Pie chart would be here</div>
-            <div className="text-sm text-gray-400 mt-2">Showing income distribution</div>
-          </div>
-        </div>
-        <div className="mt-4 space-y-2">
-          {data.labels.map((label, index) => (
-            <div key={label} className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <div 
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: data.colors[index] }}
-                ></div>
-                <span className="text-sm">{label}</span>
-              </div>
-              <span className="text-sm font-medium">{data.data[index]}%</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  const renderCategoryChart = () => {
-    const data = getMockData().categories;
-    return (
-      <div className="bg-white p-6 rounded-lg shadow">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Spending by Category</h3>
-        <div className="h-64 flex items-center justify-center">
-          <div className="text-center">
-            <div className="text-4xl mb-2">📈</div>
-            <div className="text-gray-500">Bar chart would be here</div>
-            <div className="text-sm text-gray-400 mt-2">Showing category breakdown</div>
-          </div>
-        </div>
-        <div className="mt-4 space-y-2">
-          {data.labels.map((label, index) => (
-            <div key={label} className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <div 
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: data.colors[index] }}
-                ></div>
-                <span className="text-sm">{label}</span>
-              </div>
-              <span className="text-sm font-medium">{data.data[index]}%</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  const renderFinancialHealth = () => {
-    const health = calculateFinancialHealth();
-    const getScoreColor = (score) => {
-      if (score >= 80) return 'text-green-600';
-      if (score >= 60) return 'text-yellow-600';
-      return 'text-red-600';
-    };
-
-    const getScoreLabel = (score) => {
-      if (score >= 80) return 'Excellent';
-      if (score >= 60) return 'Good';
-      if (score >= 40) return 'Fair';
-      return 'Needs Improvement';
-    };
+  // Tab navigation component
+  const TabNavigation = () => (
+    <div className="border-b border-gray-200 mb-6">
+      <nav className="-mb-px flex space-x-8">
+        {[
+          { id: 'overview', label: 'Overview', icon: '📊' },
+          { id: 'trends', label: 'Spending Trends', icon: '📈' },
+          { id: 'cashflow', label: 'Cash Flow', icon: '💱' },
+          { id: 'networth', label: 'Net Worth', icon: '💰' },
+          { id: 'reports', label: 'Custom Reports', icon: '📋' },
+          { id: 'export', label: 'Export Data', icon: '📤' }
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`py-2 px-1 border-b-2 font-medium text-sm ${
+              activeTab === tab.id
+                ? 'border-indigo-500 text-indigo-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+            }`}
+          >
+            <span className="mr-2">{tab.icon}</span>
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
 
     return (
-      <div className="bg-white p-6 rounded-lg shadow">
-        <h3 className="text-lg font-medium text-gray-900 mb-4">Financial Health Score</h3>
-        <div className="text-center mb-6">
-          <div className={`text-4xl font-bold ${getScoreColor(health.score)}`}>
-            {health.score}/100
-          </div>
-          <div className={`text-lg font-medium ${getScoreColor(health.score)}`}>
-            {getScoreLabel(health.score)}
-          </div>
-        </div>
-        
-        <div className="space-y-4">
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Savings Rate</span>
-            <span className="text-sm font-medium">{health.savingsRate}%</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Budget Adherence</span>
-            <span className="text-sm font-medium">{health.budgetAdherence}%</span>
-          </div>
-          <div className="flex justify-between items-center">
-            <span className="text-sm text-gray-600">Spending Diversity</span>
-            <span className="text-sm font-medium">{health.diversityScore}%</span>
-          </div>
-        </div>
-        
-        <div className="mt-6">
-          <h4 className="text-sm font-medium text-gray-900 mb-2">Recommendations</h4>
-          <ul className="space-y-1">
-            {health.feedback.map((feedback, index) => (
-              <li key={index} className="text-sm text-gray-600 flex items-start">
-                <span className="text-green-500 mr-2">•</span>
-                {feedback}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    );
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <PageHeader title="Analytics" />
-        <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-          <LoadingSkeleton type="grid" />
-        </div>
-      </div>
-    );
-  }
-
-  return (
     <div className="min-h-screen bg-gray-50">
-      <PageHeader title="Analytics" />
+      <DesktopSidebar />
+      <MobileSidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <div className="lg:pl-64 flex flex-col flex-1 min-h-screen">
+        <PageHeader />
+        {/* Hamburger button for mobile */}
+        <div className="sticky top-0 z-10 lg:hidden pl-1 pt-1 sm:pl-3 sm:pt-3 bg-gray-100">
+          <button
+            type="button"
+            className="-ml-0.5 -mt-0.5 h-12 w-12 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
+            onClick={() => setIsSidebarOpen(true)}
+          >
+            <span className="sr-only">Open sidebar</span>
+            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
+        {/* Main content */}
+        <main className="flex-1">
+          <div className="py-6">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="mb-8 flex items-center justify-between">
+                <h1 className="text-3xl font-bold text-gray-900 mb-2">Analytics & Insights</h1>
+              </div>
+          
+          {error && (
+            <div role="alert" className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg text-red-600 font-semibold">
+              {error}
+        </div>
+          )}
+          
+          {loading ? (
+            <div className="text-center text-gray-500 py-8">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              Loading analytics...
+          </div>
+          ) : !analyticsData ? (
+            <div className="text-center text-gray-500 py-8">
+              <div className="text-4xl mb-4">📊</div>
+              <div className="text-lg font-medium mb-2">No analytics data available</div>
+              <div className="text-sm">Add some transactions and accounts to see your financial insights</div>
+            </div>
+          ) : (
+            <>
+              <TabNavigation />
 
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        {error && (
-          <div className="mb-6 bg-red-50 border border-red-200 rounded-md p-4">
-            <div className="text-red-800">{error}</div>
+              {/* Overview Tab */}
+              {activeTab === 'overview' && (
+                <>
+                  {/* Summary Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 mb-8">
+                    {summaryCards.map(card => (
+                      <div key={card.label} className={`rounded-lg shadow bg-white p-6 flex flex-col items-center ${card.color}`}>
+                        <div className="text-3xl mb-2">{card.icon}</div>
+                        <div className="text-lg font-bold">{card.value}</div>
+                        <div className="text-sm text-gray-700 mt-1">{card.label}</div>
+                        {card.change !== 0 && (
+                          <div className={`text-xs mt-1 ${card.change > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                            {card.change > 0 ? '↗' : '↘'} {Math.abs(card.change).toFixed(1)}%
+        </div>
+                        )}
+      </div>
+                    ))}
+                  </div>
+
+                  {/* Charts Section */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    {/* Spending by Category Chart */}
+                    <div className="bg-white rounded-lg shadow p-6">
+                      <div className="text-lg font-semibold mb-4">Spending by Category</div>
+                      {spendingChartData.length > 0 ? (
+                        <div className="space-y-3">
+                          {spendingChartData.slice(0, 5).map((item, index) => (
+                            <div key={item.category} className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-3 h-3 rounded-full" style={{
+                                  backgroundColor: `hsl(${index * 60}, 70%, 50%)`
+                                }}></div>
+                                <span className="text-sm font-medium">{item.category}</span>
+            </div>
+                              <div className="text-right">
+                                <div className="text-sm font-semibold">{formatCurrency(item.amount)}</div>
+                                <div className="text-xs text-gray-500">{item.percentage}%</div>
+        </div>
+      </div>
+                          ))}
+          </div>
+                      ) : (
+                        <div className="w-full h-48 flex items-center justify-center text-gray-400">
+                          No spending data available
+          </div>
+                      )}
+        </div>
+        
+                    {/* Account Balances Chart */}
+                    <div className="bg-white rounded-lg shadow p-6">
+                      <div className="text-lg font-semibold mb-4">Account Balances</div>
+                      {analyticsData.accountBalances.length > 0 ? (
+                        <div className="space-y-3">
+                          {analyticsData.accountBalances.map((account, index) => (
+                            <div key={account.name} className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-3 h-3 rounded-full" style={{
+                                  backgroundColor: `hsl(${index * 45}, 70%, 50%)`
+                                }}></div>
+                                <span className="text-sm font-medium">{account.name}</span>
+          </div>
+                              <div className="text-right">
+                                <div className="text-sm font-semibold">{formatCurrency(account.balance)}</div>
+                                <div className="text-xs text-gray-500 capitalize">{account.type}</div>
+          </div>
+        </div>
+                          ))}
+        </div>
+                      ) : (
+                        <div className="w-full h-48 flex items-center justify-center text-gray-400">
+                          No accounts available
           </div>
         )}
-
-        {/* Period Selector */}
-        <div className="mb-6">
-          <div className="bg-white shadow rounded-lg p-4">
-            <div className="flex flex-wrap items-center justify-between">
-              <div className="flex space-x-2 mb-4 sm:mb-0">
-                {periods.map((period) => (
-                  <button
-                    key={period.value}
-                    onClick={() => setSelectedPeriod(period.value)}
-                    className={`px-4 py-2 text-sm font-medium rounded-md ${
-                      selectedPeriod === period.value
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    {period.label}
-                  </button>
-                ))}
-              </div>
-              
-              <div className="flex space-x-2">
-                <button className="px-4 py-2 text-sm bg-green-600 text-white rounded-md hover:bg-green-700">
-                  Export Report
-                </button>
-                <button className="px-4 py-2 text-sm bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                  Share
-                </button>
+                    </div>
+                  </div>
+                  
+                  {/* Recent Transactions */}
+                  {analyticsData.recentTransactions.length > 0 && (
+                    <div className="bg-white rounded-lg shadow p-6 mb-8">
+                      <div className="text-lg font-semibold mb-4">Recent Transactions</div>
+                      <div className="space-y-3">
+                        {analyticsData.recentTransactions.map(transaction => (
+                          <div key={transaction.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div>
+                              <div className="font-medium">{transaction.description || 'Transaction'}</div>
+                              <div className="text-sm text-gray-500">
+                                {new Date(transaction.transactionDate).toLocaleDateString()}
               </div>
             </div>
+                            <div className={`font-semibold ${
+                              transaction.type === 'deposit' ? 'text-green-600' : 'text-red-600'
+                            }`}>
+                              {transaction.type === 'deposit' ? '+' : '-'}{formatCurrency(transaction.amount)}
           </div>
         </div>
-
-        {/* Chart Type Selector */}
-        <div className="mb-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {chartTypes.map((chart) => (
-              <button
-                key={chart.value}
-                onClick={() => setSelectedChart(chart.value)}
-                className={`p-4 rounded-lg border-2 transition-colors ${
-                  selectedChart === chart.value
-                    ? 'border-indigo-500 bg-indigo-50'
-                    : 'border-gray-200 bg-white hover:border-gray-300'
-                }`}
-              >
-                <div className="text-2xl mb-2">{chart.icon}</div>
-                <div className="text-sm font-medium text-gray-900">{chart.label}</div>
-              </button>
             ))}
           </div>
         </div>
+                  )}
 
-        {/* Financial Health Score */}
-        <div className="mb-6">
-          {renderFinancialHealth()}
-        </div>
+                  {/* Key Insights */}
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <div className="text-lg font-semibold mb-4">Key Insights</div>
+                    <ul className="list-disc pl-6 space-y-2 text-gray-700">
+                      <li>Your net worth is <span className="font-semibold">{formatCurrency(analyticsData.netWorth)}</span>.</li>
+                      <li>Your savings rate is <span className="font-semibold">{analyticsData.savingsRate}%</span>.</li>
+                      <li>Top spending category: <span className="font-semibold">{analyticsData.topSpendingCategory}</span>.</li>
+                      <li>You have <span className="font-semibold">{analyticsData.accountCount}</span> accounts with <span className="font-semibold">{analyticsData.transactionCount}</span> total transactions.</li>
+                      {analyticsData.savingsRate > 20 && (
+                        <li className="text-green-600 font-semibold">Great job! Your savings rate is above the recommended 20%.</li>
+                      )}
+                      {analyticsData.savingsRate < 10 && (
+                        <li className="text-yellow-600 font-semibold">Consider increasing your savings rate to at least 10%.</li>
+                      )}
+                    </ul>
+                  </div>
+                </>
+              )}
 
-        {/* Selected Chart */}
-        <div className="mb-6">
-          {selectedChart === 'spending' && renderSpendingChart()}
-          {selectedChart === 'budget' && renderBudgetChart()}
-          {selectedChart === 'income' && renderIncomeChart()}
-          {selectedChart === 'categories' && renderCategoryChart()}
-        </div>
+              {/* Spending Trends Tab */}
+              {activeTab === 'trends' && (
+                <div className="space-y-6">
+                  {/* Date Range Selector */}
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-semibold">Spending Trends</h3>
+                      <select 
+                        value={dateRange} 
+                        onChange={(e) => setDateRange(e.target.value)}
+                        className="border border-gray-300 rounded-md px-3 py-2"
+                      >
+                        <option value="1month">Last Month</option>
+                        <option value="3months">Last 3 Months</option>
+                        <option value="6months">Last 6 Months</option>
+                        <option value="1year">Last Year</option>
+                        <option value="custom">Custom Range</option>
+                      </select>
+                    </div>
+                    
+                    {dateRange === 'custom' && (
+                      <div className="grid grid-cols-2 gap-4 mb-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+                          <input
+                            type="date"
+                            value={customDateRange.start}
+                            onChange={(e) => setCustomDateRange({...customDateRange, start: e.target.value})}
+                            className="w-full border border-gray-300 rounded-md px-3 py-2"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+                          <input
+                            type="date"
+                            value={customDateRange.end}
+                            onChange={(e) => setCustomDateRange({...customDateRange, end: e.target.value})}
+                            className="w-full border border-gray-300 rounded-md px-3 py-2"
+                          />
+                        </div>
+                      </div>
+                    )}
 
-        {/* Key Metrics */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white p-6 rounded-lg shadow">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="text-2xl">📈</div>
-              </div>
-              <div className="ml-5 w-0 flex-1">
-                <dl>
-                  <dt className="text-sm font-medium text-gray-500 truncate">Net Worth Trend</dt>
-                  <dd className="text-lg font-medium text-green-600">+12.5%</dd>
-                </dl>
-              </div>
+                    {/* Historical Data Chart */}
+                    <div className="space-y-4">
+                      <h4 className="font-medium text-gray-900">Monthly Income vs Expenses</h4>
+                      <div className="space-y-3">
+                        {analyticsData.historicalData?.slice(-6).map((data, index) => (
+                          <div key={data.month} className="bg-gray-50 rounded-lg p-4">
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="font-medium">{data.month}</span>
+                              <span className={`font-semibold ${data.net >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                {data.net >= 0 ? '+' : ''}{formatCurrency(data.net)}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4 text-sm">
+                              <div>
+                                <span className="text-gray-600">Income: </span>
+                                <span className="font-medium text-green-600">{formatCurrency(data.income)}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Expenses: </span>
+                                <span className="font-medium text-red-600">{formatCurrency(data.expenses)}</span>
+                              </div>
+                            </div>
+                            <div className="mt-2 text-xs text-gray-500">
+                              {data.transactionCount} transactions
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Category Trends */}
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Category Spending Trends</h3>
+                    <div className="space-y-4">
+                      {spendingChartData.slice(0, 8).map((item, index) => (
+                        <div key={item.category} className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className="w-4 h-4 rounded-full" style={{
+                              backgroundColor: `hsl(${index * 45}, 70%, 50%)`
+                            }}></div>
+                            <span className="font-medium">{item.category}</span>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-semibold">{formatCurrency(item.amount)}</div>
+                            <div className="text-sm text-gray-500">{item.percentage}% of total</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Cash Flow Tab */}
+              {activeTab === 'cashflow' && (
+                <div className="space-y-6">
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Cash Flow Analysis</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+                      <div className="text-center p-4 bg-green-50 rounded-lg">
+                        <div className="text-2xl font-bold text-green-600">
+                          {formatCurrency(analyticsData.cashFlowData?.reduce((sum, item) => sum + item.income, 0) || 0)}
+                        </div>
+                        <div className="text-sm text-gray-600">Total Income</div>
+                      </div>
+                      <div className="text-center p-4 bg-red-50 rounded-lg">
+                        <div className="text-2xl font-bold text-red-600">
+                          {formatCurrency(analyticsData.cashFlowData?.reduce((sum, item) => sum + item.expenses, 0) || 0)}
+                        </div>
+                        <div className="text-sm text-gray-600">Total Expenses</div>
+                      </div>
+                      <div className="text-center p-4 bg-blue-50 rounded-lg">
+                        <div className="text-2xl font-bold text-blue-600">
+                          {formatCurrency(analyticsData.cashFlowData?.reduce((sum, item) => sum + item.net, 0) || 0)}
+                        </div>
+                        <div className="text-sm text-gray-600">Net Cash Flow</div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      <h4 className="font-medium text-gray-900">Cash Flow by Category</h4>
+                      {analyticsData.cashFlowData?.slice(0, 10).map((item, index) => (
+                        <div key={item.category} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <span className="font-medium">{item.category}</span>
+                          <div className="text-right">
+                            <div className="grid grid-cols-3 gap-4 text-sm">
+                              <div>
+                                <span className="text-gray-600">Income: </span>
+                                <span className="font-medium text-green-600">{formatCurrency(item.income)}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Expenses: </span>
+                                <span className="font-medium text-red-600">{formatCurrency(item.expenses)}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Net: </span>
+                                <span className={`font-medium ${item.net >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                  {item.net >= 0 ? '+' : ''}{formatCurrency(item.net)}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Net Worth Tab */}
+              {activeTab === 'networth' && (
+                <div className="space-y-6">
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Net Worth Tracking</h3>
+                    
+                    {/* Current Net Worth */}
+                    <div className="text-center mb-6">
+                      <div className="text-4xl font-bold text-green-600 mb-2">
+                        {formatCurrency(analyticsData.netWorth)}
+                      </div>
+                      <div className="text-lg text-gray-600">Current Net Worth</div>
+                    </div>
+
+                    {/* Net Worth History */}
+                    <div className="space-y-4">
+                      <h4 className="font-medium text-gray-900">Net Worth History (Last 12 Months)</h4>
+                      <div className="space-y-3">
+                        {analyticsData.netWorthHistory?.map((data, index) => {
+                          const previousValue = index > 0 ? analyticsData.netWorthHistory[index - 1].netWorth : data.netWorth;
+                          const change = data.netWorth - previousValue;
+                          const changePercent = previousValue > 0 ? (change / previousValue * 100) : 0;
+                          
+                          return (
+                            <div key={data.month} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                              <span className="font-medium">{data.month}</span>
+                              <div className="text-right">
+                                <div className="font-semibold">{formatCurrency(data.netWorth)}</div>
+                                {index > 0 && (
+                                  <div className={`text-sm ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                    {change >= 0 ? '+' : ''}{formatCurrency(change)} ({changePercent >= 0 ? '+' : ''}{changePercent.toFixed(1)}%)
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Account Breakdown */}
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Account Breakdown</h3>
+                    <div className="space-y-4">
+                      {analyticsData.accountBalances?.map((account, index) => (
+                        <div key={account.name} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                          <div>
+                            <div className="font-medium">{account.name}</div>
+                            <div className="text-sm text-gray-500 capitalize">{account.type}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-semibold">{formatCurrency(account.balance)}</div>
+                            <div className="text-sm text-gray-500">
+                              {((account.balance / analyticsData.netWorth) * 100).toFixed(1)}% of net worth
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Custom Reports Tab */}
+              {activeTab === 'reports' && (
+                <div className="space-y-6">
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Custom Reports</h3>
+                    
+                    {/* Report Types */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Monthly Summary Report</h4>
+                        <p className="text-sm text-gray-600 mb-3">Comprehensive overview of your monthly financial activity</p>
+                        <button className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">
+                          Generate Report
+                        </button>
+                      </div>
+                      
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Spending Analysis Report</h4>
+                        <p className="text-sm text-gray-600 mb-3">Detailed breakdown of spending patterns and trends</p>
+                        <button className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">
+                          Generate Report
+                        </button>
+                      </div>
+                      
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Cash Flow Report</h4>
+                        <p className="text-sm text-gray-600 mb-3">Income vs expenses analysis with cash flow projections</p>
+                        <button className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">
+                          Generate Report
+                        </button>
+                      </div>
+                      
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Net Worth Report</h4>
+                        <p className="text-sm text-gray-600 mb-3">Historical net worth tracking and growth analysis</p>
+                        <button className="bg-blue-600 text-white px-4 py-2 rounded-md text-sm hover:bg-blue-700">
+                          Generate Report
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Quick Insights */}
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Quick Insights</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div>
+                        <h4 className="font-medium text-gray-900 mb-2">Top Insights</h4>
+                        <ul className="space-y-2 text-sm text-gray-700">
+                          <li>• Your largest expense category is {analyticsData.topSpendingCategory}</li>
+                          <li>• You've made {analyticsData.transactionCount} transactions this period</li>
+                          <li>• Your savings rate is {analyticsData.savingsRate}%</li>
+                          <li>• You have {analyticsData.accountCount} active accounts</li>
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="font-medium text-gray-900 mb-2">Recommendations</h4>
+                        <ul className="space-y-2 text-sm text-gray-700">
+                          {analyticsData.savingsRate < 20 && (
+                            <li>• Consider increasing your savings rate to 20%</li>
+                          )}
+                          {analyticsData.monthlyExpenses > analyticsData.monthlyIncome * 0.8 && (
+                            <li>• Your expenses are high relative to income</li>
+                          )}
+                          <li>• Review your spending in {analyticsData.topSpendingCategory}</li>
+                          <li>• Consider setting up automatic savings transfers</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Export Data Tab */}
+              {activeTab === 'export' && (
+                <div className="space-y-6">
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Export Financial Data</h3>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Transaction History</h4>
+                        <p className="text-sm text-gray-600 mb-3">Export all your transactions as CSV</p>
+                        <button 
+                          onClick={exportTransactions}
+                          className="bg-green-600 text-white px-4 py-2 rounded-md text-sm hover:bg-green-700"
+                        >
+                          Export Transactions
+                        </button>
+                      </div>
+                      
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Net Worth History</h4>
+                        <p className="text-sm text-gray-600 mb-3">Export your net worth tracking data</p>
+                        <button 
+                          onClick={exportNetWorth}
+                          className="bg-green-600 text-white px-4 py-2 rounded-md text-sm hover:bg-green-700"
+                        >
+                          Export Net Worth
+                        </button>
+                      </div>
+                      
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Account Balances</h4>
+                        <p className="text-sm text-gray-600 mb-3">Export current account balances</p>
+                        <button className="bg-green-600 text-white px-4 py-2 rounded-md text-sm hover:bg-green-700">
+                          Export Accounts
+                        </button>
+                      </div>
+                      
+                      <div className="border border-gray-200 rounded-lg p-4">
+                        <h4 className="font-medium text-gray-900 mb-2">Spending Analysis</h4>
+                        <p className="text-sm text-gray-600 mb-3">Export spending by category data</p>
+                        <button className="bg-green-600 text-white px-4 py-2 rounded-md text-sm hover:bg-green-700">
+                          Export Spending
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Export Settings */}
+                  <div className="bg-white rounded-lg shadow p-6">
+                    <h3 className="text-lg font-semibold mb-4">Export Settings</h3>
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+                        <select className="w-full border border-gray-300 rounded-md px-3 py-2">
+                          <option value="all">All Time</option>
+                          <option value="1year">Last Year</option>
+                          <option value="6months">Last 6 Months</option>
+                          <option value="3months">Last 3 Months</option>
+                          <option value="1month">Last Month</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">File Format</label>
+                        <select className="w-full border border-gray-300 rounded-md px-3 py-2">
+                          <option value="csv">CSV</option>
+                          <option value="pdf">PDF</option>
+                          <option value="excel">Excel</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center">
+                        <input type="checkbox" id="includeHeaders" className="mr-2" defaultChecked />
+                        <label htmlFor="includeHeaders" className="text-sm text-gray-700">Include column headers</label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
             </div>
           </div>
-          
-          <div className="bg-white p-6 rounded-lg shadow">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="text-2xl">🎯</div>
-              </div>
-              <div className="ml-5 w-0 flex-1">
-                <dl>
-                  <dt className="text-sm font-medium text-gray-500 truncate">Budget Accuracy</dt>
-                  <dd className="text-lg font-medium text-blue-600">85%</dd>
-                </dl>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white p-6 rounded-lg shadow">
-            <div className="flex items-center">
-              <div className="flex-shrink-0">
-                <div className="text-2xl">💰</div>
-              </div>
-              <div className="ml-5 w-0 flex-1">
-                <dl>
-                  <dt className="text-sm font-medium text-gray-500 truncate">Savings Rate</dt>
-                  <dd className="text-lg font-medium text-indigo-600">18.2%</dd>
-                </dl>
-              </div>
-            </div>
-          </div>
-        </div>
+        </main>
+        <PageFooter />
       </div>
     </div>
   );

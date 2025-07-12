@@ -19,7 +19,14 @@ const Login = () => {
     setLoading(true);
     setError('');
 
-    const result = await login(credentials);
+    // LoginRequest: { email, password }
+    // TODO: Verify if the backend expects email or username for login
+    const loginRequest = {
+      email: credentials.email, // or username depending on backend
+      password: credentials.password
+    };
+
+    const result = await login(loginRequest);
     console.log('Login result:', result);
     
     if (result.success) {
@@ -88,8 +95,9 @@ const Login = () => {
           </div>
 
           {error && (
-            <div className="text-red-600 text-sm text-center">
-              {error}
+            <div className="text-red-600 text-sm text-center bg-red-50 border border-red-200 rounded-md p-3">
+              <div className="font-medium mb-1">Login Error:</div>
+              <div className="text-xs">{error}</div>
             </div>
           )}
 

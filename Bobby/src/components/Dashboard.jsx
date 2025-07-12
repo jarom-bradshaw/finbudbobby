@@ -1,11 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import { useAuth } from '../context/AuthContext';
-import { accountAPI, transactionAPI } from '../utils/api';
+import { accountAPI, transactionAPI, dashboardAPI, analyticsAPI } from '../utils/api';
+import { loadAccounts } from '../store/accountsSlice';
 import { Link, useLocation } from 'react-router-dom';
 import AccountCard from './AccountCard';
 import TransactionList from './TransactionList';
 import LoadingSkeleton from './LoadingSkeleton';
-import MobileNavigation from './MobileNavigation';
+
 import AddAccountModal from './AddAccountModal';
 import AddTransactionModal from './AddTransactionModal';
 import NetWorthChart from './charts/NetWorthChart';
@@ -13,87 +15,20 @@ import SpendingChart from './charts/SpendingChart';
 import FinancialInsights from './FinancialInsights';
 import AccountPerformance from './AccountPerformance';
 import APITest from './APITest';
-
-// Mock data for fallback (keeping for demo purposes)
-const MOCK_DASHBOARD_DATA = {
-  totalBalance: 15420.50,
-  monthlyIncome: 8500.00,
-  monthlyExpenses: 3200.00,
-  savingsRate: 62.4,
-  accounts: [
-    {
-      id: 1,
-      name: 'Main Checking',
-      balance: 5420.50,
-      accountType: 'checking',
-      accountNumber: '****1234',
-      color: '#3B82F6'
-    },
-    {
-      id: 2,
-      name: 'Savings Account',
-      balance: 8500.00,
-      accountType: 'savings',
-      accountNumber: '****5678',
-      color: '#10B981'
-    },
-    {
-      id: 3,
-      name: 'Investment Portfolio',
-      balance: 1500.00,
-      accountType: 'investment',
-      accountNumber: '****9012',
-      color: '#F59E0B'
-    }
-  ],
-  recentTransactions: [
-    {
-      id: 1,
-      description: 'Grocery Store',
-      amount: -85.50,
-      type: 'expense',
-      category: 'Food & Dining',
-      date: '2024-01-15'
-    },
-    {
-      id: 2,
-      description: 'Salary Deposit',
-      amount: 4250.00,
-      type: 'income',
-      category: 'Salary',
-      date: '2024-01-14'
-    },
-    {
-      id: 3,
-      description: 'Gas Station',
-      amount: -45.00,
-      type: 'expense',
-      category: 'Transportation',
-      date: '2024-01-13'
-    },
-    {
-      id: 4,
-      description: 'Online Purchase',
-      amount: -120.00,
-      type: 'expense',
-      category: 'Shopping',
-      date: '2024-01-12'
-    }
-  ],
-  spendingByCategory: {
-    'Food & Dining': 450.00,
-    'Transportation': 200.00,
-    'Shopping': 300.00,
-    'Entertainment': 150.00,
-    'Utilities': 180.00
-  }
-};
+import DesktopSidebar from './DesktopSidebar';
+import MobileSidebar from './MobileSidebar';
+import PageHeader from './PageHeader';
+import PageFooter from './PageFooter';
 
 const Dashboard = () => {
+  const dispatch = useDispatch();
+  const { accounts, loading: accountsLoading } = useSelector((state) => state.accounts);
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileButtonRef = useRef(null);
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
   const [showAddTransactionModal, setShowAddTransactionModal] = useState(false);
   const { user, logout } = useAuth();
@@ -101,27 +36,24 @@ const Dashboard = () => {
 
   useEffect(() => {
     loadDashboardData();
-  }, []);
+    dispatch(loadAccounts());
+  }, [dispatch]);
 
   const loadDashboardData = async () => {
     try {
       setLoading(true);
       console.log('Loading dashboard data from real APIs...');
       
-      // Try to load real data from multiple APIs
-      const [accountsResponse, transactionsResponse, spendingResponse, dashboardSummaryResponse, analyticsSummaryResponse] = await Promise.allSettled([
-        accountAPI.getAccounts(),
+      // Try to load real data from multiple APIs (accounts are now loaded via Redux)
+      const [transactionsResponse, spendingResponse, dashboardSummaryResponse, analyticsSummaryResponse] = await Promise.allSettled([
         transactionAPI.getTransactions(),
         transactionAPI.getSpendingByCategory(),
-        transactionAPI.getDashboardSummary(),
-        transactionAPI.getAnalytics()
+        dashboardAPI.getDashboardSummary(),
+        analyticsAPI.getAnalyticsSummary()
       ]);
 
-      // Process accounts
-      let accounts = [];
-      if (accountsResponse.status === 'fulfilled' && accountsResponse.value.status === 'SUCCESS') {
-        accounts = accountsResponse.value.data || [];
-      }
+      // Use accounts from Redux store
+      const accountsData = accounts || [];
 
       // Process transactions
       let recentTransactions = [];
@@ -148,7 +80,7 @@ const Dashboard = () => {
       }
 
       // Calculate totals from real data or use summary data if available
-      const totalBalance = accounts.reduce((sum, account) => sum + (account.balance || 0), 0);
+      const totalBalance = accountsData.reduce((sum, account) => sum + (account.balance || 0), 0);
       const monthlyIncome = analyticsSummary.monthlyIncome || recentTransactions
         .filter(t => t.type === 'income' || t.amount > 0)
         .reduce((sum, t) => sum + Math.abs(t.amount || 0), 0);
@@ -162,7 +94,7 @@ const Dashboard = () => {
         monthlyIncome,
         monthlyExpenses,
         savingsRate: Math.round(savingsRate * 10) / 10,
-        accounts,
+        accounts: accountsData,
         recentTransactions,
         spendingByCategory,
         // Include additional data from summaries if available
@@ -171,22 +103,19 @@ const Dashboard = () => {
       };
 
       // Check if we have any real data
-      const hasRealData = accounts.length > 0 || recentTransactions.length > 0 || Object.keys(spendingByCategory).length > 0;
+      const hasRealData = accountsData.length > 0 || recentTransactions.length > 0 || Object.keys(spendingByCategory).length > 0;
       
       if (hasRealData) {
         console.log('Using real API data:', realDashboardData);
         setDashboardData(realDashboardData);
       } else {
-        console.log('No real data available, using mock data as fallback');
-        setDashboardData(MOCK_DASHBOARD_DATA);
+        setError('No real data available.');
       }
       
       setError('');
     } catch (err) {
       console.error('Dashboard error:', err);
-      console.log('Falling back to mock data due to error');
-      setDashboardData(MOCK_DASHBOARD_DATA);
-      setError('Using demo data - real data unavailable: ' + (err.response?.data?.error || err.message));
+      setError('Real data unavailable: ' + (err.response?.data?.error || err.message));
     } finally {
       setLoading(false);
     }
@@ -196,30 +125,35 @@ const Dashboard = () => {
     try {
       console.log('Creating account via API:', newAccount);
       
-      // Call the real API
+      // AccountDTO: { name, accountNumber, accountType, balance, color, userId }
+      // TODO: Ensure newAccount contains all required AccountDTO fields
       const response = await accountAPI.createAccount(newAccount);
       console.log('Account created successfully:', response.data);
       
-      // Refresh dashboard data to get updated accounts from backend
+      // Refresh dashboard data and accounts from backend
       await loadDashboardData();
+      dispatch(loadAccounts());
       
     } catch (error) {
       console.error('Failed to create account:', error);
-      
-      // Fallback to mock data for demo purposes
-      setDashboardData(prev => ({
-        ...prev,
-        accounts: [...(prev?.accounts || []), newAccount],
-        totalBalance: (prev?.totalBalance || 0) + newAccount.balance
-      }));
+      setError('Failed to create account: ' + (error.response?.data?.error || error.message));
     }
+  };
+
+  const handleEditAccount = async (updatedAccount) => {
+    await loadDashboardData();
+  };
+
+  const handleDeleteAccount = async (accountId) => {
+    await loadDashboardData();
   };
 
   const handleAddTransaction = async (newTransaction) => {
     try {
       console.log('Creating transaction via API:', newTransaction);
       
-      // Call the real API
+      // TransactionRequest: { accountId, amount, type, category, description, transactionDate }
+      // TODO: Ensure newTransaction contains all required TransactionRequest fields
       const response = await transactionAPI.createTransaction(newTransaction);
       console.log('Transaction created successfully:', response.data);
       
@@ -228,13 +162,14 @@ const Dashboard = () => {
       
     } catch (error) {
       console.error('Failed to create transaction:', error);
-      
-      // Fallback to mock data for demo purposes
-      setDashboardData(prev => ({
-        ...prev,
-        recentTransactions: [newTransaction, ...(prev?.recentTransactions || [])]
-      }));
+      setError('Failed to create transaction: ' + (error.response?.data?.error || error.message));
     }
+  };
+
+  const handleEditProfile = () => {
+    // Placeholder for edit profile logic
+    alert('Edit profile feature coming soon!');
+    setProfileMenuOpen(false);
   };
 
   if (loading) {
@@ -270,365 +205,17 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Desktop Sidebar */}
-      <div className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0">
-        <div className="flex-1 flex flex-col min-h-0 bg-white border-r border-gray-200">
-          <div className="flex-1 flex flex-col pt-5 pb-4 overflow-y-auto">
-            <div className="flex items-center flex-shrink-0 px-4">
-              <h1 className="text-xl font-semibold text-gray-900">
-                FinBud Bobby
-              </h1>
-            </div>
-            <nav className="mt-5 flex-1 px-2 space-y-1">
-              <Link
-                to="/dashboard"
-                className={`${
-                  location.pathname === '/dashboard'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2H5a2 2 0 00-2-2z" />
-                </svg>
-                Dashboard
-              </Link>
-              
-              <Link
-                to="/chat"
-                className={`${
-                  location.pathname === '/chat'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                </svg>
-                AI Chat
-              </Link>
-
-              <Link
-                to="/budget"
-                className={`${
-                  location.pathname === '/budget'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                </svg>
-                Budget Management
-              </Link>
-
-              <Link
-                to="/goals"
-                className={`${
-                  location.pathname === '/goals'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                Goal Tracking
-              </Link>
-
-              <Link
-                to="/analytics"
-                className={`${
-                  location.pathname === '/analytics'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                </svg>
-                Analytics
-              </Link>
-
-              <Link
-                to="/accessibility"
-                className={`${
-                  location.pathname === '/accessibility'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                </svg>
-                Accessibility
-              </Link>
-
-              <Link
-                to="/pwa"
-                className={`${
-                  location.pathname === '/pwa'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                </svg>
-                PWA Features
-              </Link>
-
-              <Link
-                to="/investments"
-                className={`${
-                  location.pathname === '/investments'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                </svg>
-                Investments
-              </Link>
-
-              <Link
-                to="/debts"
-                className={`${
-                  location.pathname === '/debts'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-                </svg>
-                Debt Management
-              </Link>
-
-              {/* Development/Testing Links */}
-              <div className="pt-4 border-t border-gray-200">
-                <h3 className="px-2 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  Development
-                </h3>
-              </div>
-
-              <Link
-                to="/api-test"
-                className={`${
-                  location.pathname === '/api-test'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                API Test Suite
-              </Link>
-
-              <Link
-                to="/schema-test"
-                className={`${
-                  location.pathname === '/schema-test'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                Schema Validation
-              </Link>
-
-              <Link
-                to="/full-api-test"
-                className={`${
-                  location.pathname === '/full-api-test'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                } group flex items-center px-2 py-2 text-sm font-medium rounded-md`}
-              >
-                <svg className="mr-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Full API Test Suite
-              </Link>
-            </nav>
-          </div>
-          <div className="flex-shrink-0 flex border-t border-gray-200 p-4">
-            <div className="flex items-center">
-              <div>
-                <p className="text-sm font-medium text-gray-700">{user?.username}</p>
-                <button
-                  onClick={logout}
-                  className="text-xs text-gray-500 hover:text-gray-700"
-                >
-                  Sign out
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile menu button */}
-      <div className="md:hidden">
-        <div className="fixed inset-0 flex z-40">
-          <div className="fixed inset-0 bg-gray-600 bg-opacity-75" onClick={() => setSidebarOpen(false)}></div>
-          <div className={`relative flex-1 flex flex-col max-w-xs w-full bg-white transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} transition ease-in-out duration-300`}>
-            <div className="absolute top-0 right-0 -mr-12 pt-2">
-              <button
-                type="button"
-                className="ml-1 flex items-center justify-center h-10 w-10 rounded-full focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white"
-                onClick={() => setSidebarOpen(false)}
-              >
-                <span className="sr-only">Close sidebar</span>
-                <svg className="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="flex-1 h-0 pt-5 pb-4 overflow-y-auto">
-              <div className="flex-shrink-0 flex items-center px-4">
-                <h1 className="text-xl font-semibold text-gray-900">FinBud Bobby</h1>
-              </div>
-              <nav className="mt-5 px-2 space-y-1">
-                <Link
-                  to="/dashboard"
-                  className={`${
-                    location.pathname === '/dashboard'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  Dashboard
-                </Link>
-                <Link
-                  to="/chat"
-                  className={`${
-                    location.pathname === '/chat'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  AI Chat
-                </Link>
-                <Link
-                  to="/budget"
-                  className={`${
-                    location.pathname === '/budget'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  Budget Management
-                </Link>
-                <Link
-                  to="/goals"
-                  className={`${
-                    location.pathname === '/goals'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  Goal Tracking
-                </Link>
-                <Link
-                  to="/analytics"
-                  className={`${
-                    location.pathname === '/analytics'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  Analytics
-                </Link>
-                <Link
-                  to="/accessibility"
-                  className={`${
-                    location.pathname === '/accessibility'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  Accessibility
-                </Link>
-                <Link
-                  to="/pwa"
-                  className={`${
-                    location.pathname === '/pwa'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  PWA Features
-                </Link>
-                <Link
-                  to="/investments"
-                  className={`${
-                    location.pathname === '/investments'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  📈 Investments
-                </Link>
-                <Link
-                  to="/debts"
-                  className={`${
-                    location.pathname === '/debts'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  💳 Debt Management
-                </Link>
-                <Link
-                  to="/investments"
-                  className={`${
-                    location.pathname === '/investments'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  📈 Investments
-                </Link>
-                <Link
-                  to="/debts"
-                  className={`${
-                    location.pathname === '/debts'
-                      ? 'bg-indigo-100 text-indigo-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  } group flex items-center px-2 py-2 text-base font-medium rounded-md`}
-                  onClick={() => setSidebarOpen(false)}
-                >
-                  💳 Debt Management
-                </Link>
-              </nav>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Top bar */}
-      <div className="md:pl-64 flex flex-col flex-1">
-        <div className="sticky top-0 z-10 md:hidden pl-1 pt-1 sm:pl-3 sm:pt-3 bg-gray-100">
+    <>
+      <DesktopSidebar />
+      <MobileSidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <div className="lg:pl-64 flex flex-col flex-1 min-h-screen">
+        <PageHeader />
+        {/* Hamburger button for mobile */}
+        <div className="sticky top-0 z-10 lg:hidden pl-1 pt-1 sm:pl-3 sm:pt-3 bg-gray-100">
           <button
             type="button"
             className="-ml-0.5 -mt-0.5 h-12 w-12 inline-flex items-center justify-center rounded-md text-gray-500 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500"
-            onClick={() => setSidebarOpen(true)}
+            onClick={() => setIsSidebarOpen(true)}
           >
             <span className="sr-only">Open sidebar</span>
             <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -636,7 +223,6 @@ const Dashboard = () => {
             </svg>
           </button>
         </div>
-
         {/* Main content */}
         <main className="flex-1">
           <div className="py-6">
@@ -647,15 +233,10 @@ const Dashboard = () => {
                 <p className="text-gray-600">Welcome back, {user?.username || 'User'}!</p>
               </div>
 
-              {/* API Test Section - Remove this after testing */}
-              <div className="mb-8">
-                <APITest />
-              </div>
-
               {/* Charts Section */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                <NetWorthChart />
-                <SpendingChart />
+                <NetWorthChart data={dashboardData?.accounts || []} />
+                <SpendingChart transactions={dashboardData?.recentTransactions || []} />
               </div>
 
               {/* Financial Insights and Account Performance */}
@@ -724,7 +305,13 @@ const Dashboard = () => {
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {dashboardData?.accounts?.map((account) => (
-                    <AccountCard key={account.id} account={account} onUpdate={loadDashboardData} />
+                    <AccountCard 
+                      key={account.id} 
+                      account={account} 
+                      onUpdate={loadDashboardData}
+                      onEdit={handleEditAccount}
+                      onDelete={handleDeleteAccount}
+                    />
                   ))}
                   {(!dashboardData?.accounts || dashboardData.accounts.length === 0) && (
                     <div className="col-span-full text-center text-gray-500 py-8">
@@ -763,10 +350,8 @@ const Dashboard = () => {
             </div>
           </div>
         </main>
+        <PageFooter />
       </div>
-      
-      {/* Mobile Navigation */}
-      <MobileNavigation />
 
       {/* Modals */}
       <AddAccountModal
@@ -781,7 +366,7 @@ const Dashboard = () => {
         onAdd={handleAddTransaction}
         accounts={dashboardData?.accounts || []}
       />
-    </div>
+    </>
   );
 };
 
