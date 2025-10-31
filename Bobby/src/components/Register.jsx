@@ -5,6 +5,8 @@ import { useNavigate, Link } from 'react-router-dom';
 const Register = () => {
   const [userData, setUserData] = useState({
     username: '',
+    firstName: '',
+    lastName: '',
     email: '',
     password: '',
   });
@@ -20,7 +22,17 @@ const Register = () => {
     setLoading(true);
     setError('');
 
-    const result = await register(userData);
+    // User: { username, email, password, firstName, lastName }
+    // TODO: Ensure all required User fields are present
+    const userRequest = {
+      username: userData.username,
+      email: userData.email,
+      password: userData.password,
+      firstName: userData.firstName,
+      lastName: userData.lastName
+    };
+
+    const result = await register(userRequest);
     
     if (result.success) {
       setSuccess(true);
@@ -66,6 +78,14 @@ const Register = () => {
           <p className="mt-2 text-center text-sm text-gray-600">
             Personal Finance Dashboard
           </p>
+          <div className="mt-4 p-3 bg-blue-50 rounded-md">
+            <p className="text-sm text-blue-800 text-center">
+              <strong>Demo Mode:</strong> Registration will work with any data
+            </p>
+            <p className="text-xs text-blue-600 text-center mt-1">
+              After registration, you can login with any credentials
+            </p>
+          </div>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="rounded-md shadow-sm -space-y-px">
@@ -75,9 +95,33 @@ const Register = () => {
                 name="username"
                 type="text"
                 required
-                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
                 placeholder="Username"
                 value={userData.username}
+                onChange={handleChange}
+              />
+            </div>
+            <div>
+              <input
+                id="firstName"
+                name="firstName"
+                type="text"
+                required
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                placeholder="First Name"
+                value={userData.firstName}
+                onChange={handleChange}
+              />
+            </div>
+            <div>
+              <input
+                id="lastName"
+                name="lastName"
+                type="text"
+                required
+                className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                placeholder="Last Name"
+                value={userData.lastName}
                 onChange={handleChange}
               />
             </div>
@@ -108,8 +152,9 @@ const Register = () => {
           </div>
 
           {error && (
-            <div className="text-red-600 text-sm text-center">
-              {error}
+            <div className="text-red-600 text-sm text-center bg-red-50 border border-red-200 rounded-md p-3">
+              <div className="font-medium mb-1">Registration Error:</div>
+              <div className="text-xs">{error}</div>
             </div>
           )}
 

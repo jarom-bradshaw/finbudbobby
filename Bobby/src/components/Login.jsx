@@ -4,25 +4,36 @@ import { useNavigate, Link } from 'react-router-dom';
 
 const Login = () => {
   const [credentials, setCredentials] = useState({
-    username: '',
+    email: '',
     password: '',
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   
-  const { login } = useAuth();
+  const { login, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    console.log('Login form submitted');
     setLoading(true);
     setError('');
 
-    const result = await login(credentials);
+    // LoginRequest: { email, password }
+    // TODO: Verify if the backend expects email or username for login
+    const loginRequest = {
+      email: credentials.email, // or username depending on backend
+      password: credentials.password
+    };
+
+    const result = await login(loginRequest);
+    console.log('Login result:', result);
     
     if (result.success) {
+      console.log('Login successful, navigating to dashboard');
       navigate('/dashboard');
     } else {
+      console.log('Login failed:', result.error);
       setError(result.error);
     }
     
@@ -46,18 +57,26 @@ const Login = () => {
           <p className="mt-2 text-center text-sm text-gray-600">
             Personal Finance Dashboard
           </p>
+          <div className="mt-4 p-3 bg-blue-50 rounded-md">
+            <p className="text-sm text-blue-800 text-center">
+              <strong>Real Backend Login:</strong> Use your registered credentials
+            </p>
+            <p className="text-xs text-blue-600 text-center mt-1">
+              Example: wife@example.com / wife123
+            </p>
+          </div>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
           <div className="rounded-md shadow-sm -space-y-px">
             <div>
               <input
-                id="username"
-                name="username"
-                type="text"
+                id="email"
+                name="email"
+                type="email"
                 required
                 className="appearance-none rounded-none relative block w-full px-3 py-2 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-t-md focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
-                placeholder="Username"
-                value={credentials.username}
+                placeholder="Email address"
+                value={credentials.email}
                 onChange={handleChange}
               />
             </div>
@@ -76,8 +95,9 @@ const Login = () => {
           </div>
 
           {error && (
-            <div className="text-red-600 text-sm text-center">
-              {error}
+            <div className="text-red-600 text-sm text-center bg-red-50 border border-red-200 rounded-md p-3">
+              <div className="font-medium mb-1">Login Error:</div>
+              <div className="text-xs">{error}</div>
             </div>
           )}
 
