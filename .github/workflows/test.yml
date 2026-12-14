@@ -17,13 +17,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            Bobby/package-lock.json
+          cache-dependency-path: Bobby/package-lock.json
 
-      # Redux packages are installed from the repository root; everything else from Bobby/
+      # Redux packages are installed from the repository root (no lockfile there); everything else from Bobby/
       - name: Install root dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Install app dependencies
         working-directory: Bobby
