@@ -1,55 +1,32 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 
 const ApiFallbackContext = createContext();
 
+/**
+ * Shows the "backend unreachable" prompt and reports the user's choice:
+ * 'mock', 'retry' or 'cancel'. api.js decides what to do with it, and shares
+ * one prompt between requests that fail at the same time.
+ */
 export const ApiFallbackProvider = ({ children }) => {
   const [showFallbackPrompt, setShowFallbackPrompt] = useState(false);
-  const [pendingApiCall, setPendingApiCall] = useState(null);
   const [errorDetails, setErrorDetails] = useState(null);
+  const resolveRef = useRef(null);
 
-  const promptForFallback = (realApiCall, mockApiCall, error) => {
+  const promptForFallback = useCallback((error) => {
     return new Promise((resolve) => {
+      resolveRef.current = resolve;
       setErrorDetails(error);
-      setPendingApiCall({ realApiCall, mockApiCall, resolve });
       setShowFallbackPrompt(true);
     });
-  };
+  }, []);
 
-  const handleUseMockApi = async () => {
+  const answer = (choice) => {
     setShowFallbackPrompt(false);
-    if (pendingApiCall) {
-      try {
-        const result = await pendingApiCall.mockApiCall();
-        pendingApiCall.resolve(result);
-      } catch (error) {
-        pendingApiCall.resolve({ error: 'Mock API also failed' });
-      }
-      setPendingApiCall(null);
-      setErrorDetails(null);
-    }
-  };
-
-  const handleRetryRealApi = async () => {
-    setShowFallbackPrompt(false);
-    if (pendingApiCall) {
-      try {
-        const result = await pendingApiCall.realApiCall();
-        pendingApiCall.resolve(result);
-      } catch (error) {
-        // If retry also fails, show the prompt again
-        setErrorDetails(error);
-        setPendingApiCall({ ...pendingApiCall, resolve: pendingApiCall.resolve });
-        setShowFallbackPrompt(true);
-      }
-    }
-  };
-
-  const handleCancel = () => {
-    setShowFallbackPrompt(false);
-    if (pendingApiCall) {
-      pendingApiCall.resolve({ error: 'Operation cancelled by user' });
-      setPendingApiCall(null);
-      setErrorDetails(null);
+    setErrorDetails(null);
+    const resolve = resolveRef.current;
+    resolveRef.current = null;
+    if (resolve) {
+      resolve(choice);
     }
   };
 
@@ -57,9 +34,9 @@ export const ApiFallbackProvider = ({ children }) => {
     showFallbackPrompt,
     errorDetails,
     promptForFallback,
-    handleUseMockApi,
-    handleRetryRealApi,
-    handleCancel,
+    handleUseMockApi: () => answer('mock'),
+    handleRetryRealApi: () => answer('retry'),
+    handleCancel: () => answer('cancel'),
   };
 
   return (
@@ -75,4 +52,4 @@ export const useApiFallback = () => {
     throw new Error('useApiFallback must be used within an ApiFallbackProvider');
   }
   return context;
-}; 
+};

@@ -10,11 +10,44 @@ export const setFallbackPrompt = (promptFn) => {
   promptForFallback = promptFn;
 };
 
-// API configuration
-const API_BASE_URL = 'http://localhost:8080/api';
+// API configuration. Set VITE_API_BASE_URL at build time to point at a hosted back end.
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api';
 
-// Flag to use mock API instead of real backend
-const USE_MOCK_API = false; // Set to false to use real backend
+const isLocalPage =
+  typeof window !== 'undefined' &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
+// Demo mode: every call goes to the in-browser mock API.
+// On when VITE_USE_MOCK_API=true, when the app is deployed without a back end
+// configured (a public page can't reach anyone's localhost), or once the user
+// has picked "Use Mock Data" in this browser tab.
+const MOCK_MODE_KEY = 'useMockApi';
+const readStoredMockMode = () => {
+  try {
+    return sessionStorage.getItem(MOCK_MODE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+let mockMode =
+  import.meta.env.VITE_USE_MOCK_API === 'true' ||
+  (!import.meta.env.VITE_API_BASE_URL && !isLocalPage) ||
+  readStoredMockMode();
+
+export const isMockMode = () => mockMode;
+
+const enableMockMode = () => {
+  mockMode = true;
+  try {
+    sessionStorage.setItem(MOCK_MODE_KEY, 'true');
+  } catch {
+    // Storage unavailable: demo mode still lasts until the page reloads
+  }
+};
+
+// The user's answer to the "backend unreachable" prompt. Screens often fire
+// several requests at once (the dashboard loads five), so they share one prompt.
+let pendingChoice = null;
 
 // Helper function to get auth token
 const getAuthToken = () => {
@@ -50,32 +83,42 @@ const handleResponse = async (response) => {
 
 // Wrapper function to use mock API or real API
 const apiCall = async (realApiCall, mockApiCall) => {
-  if (USE_MOCK_API) {
-    return await mockApiCall();
-  } else {
-    try {
-      return await realApiCall();
-    } catch (error) {
-      // The server refused the request (bad input, not logged in, not your data):
-      // show the real error. Falling back to mock data here would hide it.
-      // 404 and 5xx still offer the mock API, because some screens call
-      // endpoints the back end does not implement yet.
-      const status = error.response?.status;
-      if (status >= 400 && status < 500 && status !== 404) {
-        throw error;
-      }
+  if (mockMode) {
+    return mockApiCall();
+  }
 
-      console.warn('Real API failed, prompting user for fallback:', error);
-      
-      // If we have a fallback prompt function, use it
-      if (promptForFallback) {
-        return await promptForFallback(realApiCall, mockApiCall, error);
-      }
-      
-      // Fallback to mock API if no prompt function is available
-      console.warn('No fallback prompt available, using mock API');
-      return await mockApiCall();
+  try {
+    return await realApiCall();
+  } catch (error) {
+    // The server refused the request (bad input, not logged in, not your data):
+    // show the real error. Falling back to mock data here would hide it.
+    // 404 and 5xx still offer the mock API, because some screens call
+    // endpoints the back end does not implement yet.
+    const status = error.response?.status;
+    if (status >= 400 && status < 500 && status !== 404) {
+      throw error;
     }
+
+    if (!promptForFallback) {
+      enableMockMode();
+      return mockApiCall();
+    }
+
+    if (!pendingChoice) {
+      pendingChoice = promptForFallback(error).finally(() => {
+        pendingChoice = null;
+      });
+    }
+    const choice = await pendingChoice;
+
+    if (choice === 'mock') {
+      enableMockMode();
+      return mockApiCall();
+    }
+    if (choice === 'retry') {
+      return apiCall(realApiCall, mockApiCall);
+    }
+    return { error: 'Operation cancelled by user' };
   }
 };
 
