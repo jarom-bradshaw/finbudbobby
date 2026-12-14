@@ -49,19 +49,22 @@ const handleResponse = async (response) => {
 };
 
 // Wrapper function to use mock API or real API
-const apiCall = async (realApiCall, mockApiCall, isAuthEndpoint = false) => {
+const apiCall = async (realApiCall, mockApiCall) => {
   if (USE_MOCK_API) {
     return await mockApiCall();
   } else {
     try {
       return await realApiCall();
     } catch (error) {
-      // For authentication endpoints, don't fall back to mock API
-      // Instead, re-throw the error so the UI can display the actual error message
-      if (isAuthEndpoint && error.response?.status === 400) {
+      // The server refused the request (bad input, not logged in, not your data):
+      // show the real error. Falling back to mock data here would hide it.
+      // 404 and 5xx still offer the mock API, because some screens call
+      // endpoints the back end does not implement yet.
+      const status = error.response?.status;
+      if (status >= 400 && status < 500 && status !== 404) {
         throw error;
       }
-      
+
       console.warn('Real API failed, prompting user for fallback:', error);
       
       // If we have a fallback prompt function, use it

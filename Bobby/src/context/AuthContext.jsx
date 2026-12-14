@@ -37,11 +37,9 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (credentials) => {
     try {
-      console.log('Attempting backend login with credentials:', credentials);
+      // Never log credentials or the response: it contains the JWT
       const response = await authAPI.login(credentials);
-      console.log('Backend login response:', response);
-      console.log('Backend login response data:', response.data);
-      
+
       // Check if login was successful - the response structure is {status, message, data, timestamp}
       if (response.status === 'SUCCESS') {
         // Store the JWT token
@@ -67,9 +65,8 @@ export const AuthProvider = ({ children }) => {
       }
       
     } catch (error) {
-      console.error('Login error:', error);
-      console.error('Error response:', error.response);
-      
+      console.error('Login failed with status', error.response?.status);
+
       // Extract validation error details
       const errorData = error.response?.data;
       if (errorData?.details) {
@@ -93,8 +90,7 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     if (MOCK_MODE) {
       // Mock registration for testing
-      console.log('Mock registration with userData:', userData);
-      
+
       // Simulate API delay
       await new Promise(resolve => setTimeout(resolve, 500));
       
@@ -103,8 +99,7 @@ export const AuthProvider = ({ children }) => {
     
     try {
       const response = await authAPI.register(userData);
-      console.log('Registration response:', response);
-      
+
       if (response.status === 'SUCCESS') {
         // Store the JWT token if provided
         if (response.data && response.data.token) {
