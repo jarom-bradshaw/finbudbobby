@@ -22,7 +22,9 @@ import PageFooter from './PageFooter';
 
 const Dashboard = () => {
   const dispatch = useDispatch();
-  const { accounts, loading: accountsLoading } = useSelector((state) => state.accounts);
+  // Read accounts straight from the store at render time: they load after the
+  // dashboard data, so a copy taken in loadDashboardData would stay empty.
+  const { accounts = [], loading: accountsLoading } = useSelector((state) => state.accounts);
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -235,14 +237,14 @@ const Dashboard = () => {
 
               {/* Charts Section */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                <NetWorthChart data={dashboardData?.accounts || []} />
+                <NetWorthChart data={accounts} />
                 <SpendingChart transactions={dashboardData?.recentTransactions || []} />
               </div>
 
               {/* Financial Insights and Account Performance */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
                 <FinancialInsights />
-                <AccountPerformance accounts={dashboardData?.accounts || []} />
+                <AccountPerformance accounts={accounts} />
               </div>
 
               {/* Quick Actions */}
@@ -304,7 +306,7 @@ const Dashboard = () => {
                   </button>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {dashboardData?.accounts?.map((account) => (
+                  {accounts.map((account) => (
                     <AccountCard 
                       key={account.id} 
                       account={account} 
@@ -313,7 +315,7 @@ const Dashboard = () => {
                       onDelete={handleDeleteAccount}
                     />
                   ))}
-                  {(!dashboardData?.accounts || dashboardData.accounts.length === 0) && (
+                  {accounts.length === 0 && (
                     <div className="col-span-full text-center text-gray-500 py-8">
                       <div className="text-4xl mb-4">🏦</div>
                       <div className="text-lg font-medium mb-2">No accounts yet</div>
@@ -364,7 +366,7 @@ const Dashboard = () => {
         isOpen={showAddTransactionModal}
         onClose={() => setShowAddTransactionModal(false)}
         onAdd={handleAddTransaction}
-        accounts={dashboardData?.accounts || []}
+        accounts={accounts}
       />
     </>
   );

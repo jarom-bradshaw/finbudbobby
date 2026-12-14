@@ -1,5 +1,3 @@
-import axios from 'axios';
-import { getUserFriendlyMessage, logError } from './errorHandler.js';
 import mockApi from './mockApi.js';
 
 // Global fallback prompt function - will be set by the context

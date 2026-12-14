@@ -1,62 +1,42 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
-import { AuthProvider } from '../../context/AuthContext';
+import { screen } from '@testing-library/react';
+import * as api from '../../utils/api';
+import { renderWithProviders, resolveAllApis } from '../../test/utils';
 import Dashboard from '../Dashboard';
 
-// Mock the API calls
-vi.mock('../../utils/api', () => ({
-  accountAPI: {
-    getAccounts: vi.fn(),
-    createAccount: vi.fn(),
-  },
-  transactionAPI: {
-    getTransactions: vi.fn(),
-    getSpendingByCategory: vi.fn(),
-    createTransaction: vi.fn(),
-  },
-}));
-
-const renderWithProviders = (component) => {
-  return render(
-    <BrowserRouter>
-      <AuthProvider>
-        {component}
-      </AuthProvider>
-    </BrowserRouter>
-  );
-};
+vi.mock('../../utils/api');
 
 describe('Dashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resolveAllApis(api);
   });
 
-  it('renders dashboard with loading state initially', () => {
+  it('shows a loading skeleton while data loads', () => {
+    const { container } = renderWithProviders(<Dashboard />);
+    expect(container.querySelector('.animate-pulse')).toBeInTheDocument();
+  });
+
+  it('renders the heading once data has loaded', async () => {
     renderWithProviders(<Dashboard />);
-    expect(screen.getByText(/loading/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByText(/welcome back/i)).toBeInTheDocument();
   });
 
-  it('renders dashboard title when loaded', async () => {
-    // Mock successful API responses
-    const { accountAPI, transactionAPI } = await import('../../utils/api');
-    accountAPI.getAccounts.mockResolvedValue({
+  it('shows accounts that finish loading after the dashboard data', async () => {
+    api.accountAPI.getAccounts.mockResolvedValue({
       status: 'SUCCESS',
-      data: []
-    });
-    transactionAPI.getTransactions.mockResolvedValue({
-      status: 'SUCCESS',
-      data: []
-    });
-    transactionAPI.getSpendingByCategory.mockResolvedValue({
-      status: 'SUCCESS',
-      data: {}
+      data: [{ id: 1, name: 'Main Checking', accountType: 'CHECKING', balance: 2500 }],
     });
 
     renderWithProviders(<Dashboard />);
-    
-    // Wait for loading to complete and check for dashboard content
-    // This will fall back to mock data since no real data is returned
-    expect(await screen.findByText(/dashboard/i)).toBeInTheDocument();
+
+    expect((await screen.findAllByText('Main Checking')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/no accounts yet/i)).not.toBeInTheDocument();
   });
-}); 
+
+  it('shows the empty state when there are no accounts', async () => {
+    renderWithProviders(<Dashboard />);
+    expect(await screen.findByText(/no accounts yet/i)).toBeInTheDocument();
+  });
+});
