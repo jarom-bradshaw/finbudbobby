@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
+import { isMockMode } from '../utils/api';
 
 const Login = () => {
   const [credentials, setCredentials] = useState({
@@ -58,12 +59,25 @@ const Login = () => {
             Personal Finance Dashboard
           </p>
           <div className="mt-4 p-3 bg-blue-50 rounded-md">
-            <p className="text-sm text-blue-800 text-center">
-              <strong>Real Backend Login:</strong> Use your registered credentials
-            </p>
-            <p className="text-xs text-blue-600 text-center mt-1">
-              Example: wife@example.com / wife123
-            </p>
+            {isMockMode() ? (
+              <>
+                <p className="text-sm text-blue-800 text-center">
+                  <strong>Demo mode:</strong> sign in with any email and password
+                </p>
+                <p className="text-xs text-blue-600 text-center mt-1">
+                  This demo runs on sample data in your browser. Nothing is sent to a server.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-blue-800 text-center">
+                  <strong>Real Backend Login:</strong> Use your registered credentials
+                </p>
+                <p className="text-xs text-blue-600 text-center mt-1">
+                  Example: wife@example.com / wife123
+                </p>
+              </>
+            )}
           </div>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>

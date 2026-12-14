@@ -324,7 +324,8 @@ const mockApi = {
   // Authentication
   login: async (credentials) => {
     await new Promise(resolve => setTimeout(resolve, 500)); // Simulate network delay
-    const user = db.users.find(u => u.email === credentials.email);
+    // Demo mode accepts any email and password and signs in as the sample user
+    const user = db.users.find(u => u.email === credentials.email) || db.users[0];
     if (user) {
       return {
         status: 'SUCCESS',
