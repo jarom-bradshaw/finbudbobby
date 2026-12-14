@@ -472,7 +472,7 @@ const DebtManagement = () => {
                               debt.status === 'paid_off' ? 'bg-green-100 text-green-800' :
                               'bg-gray-100 text-gray-800'
                             }`}>
-                              {debt.status.replace('_', ' ')}
+                              {(debt.status || 'active').replace('_', ' ')}
                             </span>
                           </div>
                           

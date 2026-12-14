@@ -1,90 +1,109 @@
-import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import * as api from '../../utils/api';
+import { renderWithProviders, resolveAllApis } from '../../test/utils';
 import DebtManagement from '../DebtManagement';
-import { AuthProvider } from '../../context/AuthContext';
-import { BrowserRouter } from 'react-router-dom';
 
-vi.mock('../../utils/api', () => ({
-  debtAPI: {
-    getDebts: vi.fn(),
-    createDebt: vi.fn(),
-    updateDebt: vi.fn(),
-    deleteDebt: vi.fn(),
-  }
-}));
+vi.mock('../../utils/api');
 
-const renderWithProviders = (ui) => render(
-  <BrowserRouter>
-    <AuthProvider>{ui}</AuthProvider>
-  </BrowserRouter>
-);
+const creditCard = {
+  id: 1, name: 'Credit Card', debtType: 'credit_card', originalAmount: 2000,
+  currentBalance: 1500, interestRate: 19.9, minimumPayment: 60, status: 'active',
+};
+const carLoan = {
+  id: 2, name: 'Car Loan', debtType: 'auto_loan', originalAmount: 10000,
+  currentBalance: 8000, interestRate: 5.5, minimumPayment: 250, status: 'active',
+};
+
+const debtsResponse = (...debts) => ({ status: 'SUCCESS', data: debts });
 
 describe('DebtManagement', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resolveAllApis(api);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
 
-  it('renders debts list', async () => {
-    const { debtAPI } = await import('../../utils/api');
-    debtAPI.getDebts.mockResolvedValue({ status: 'SUCCESS', data: [
-      { id: 1, name: 'Credit Card', amount: 2000, paid: 500 },
-      { id: 2, name: 'Car Loan', amount: 10000, paid: 2000 }
-    ] });
-    renderWithProviders(<DebtManagement />);
-    expect(await screen.findByText(/credit card/i)).toBeTruthy();
-    expect(screen.getByText(/car loan/i)).toBeTruthy();
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('allows adding a debt', async () => {
-    const { debtAPI } = await import('../../utils/api');
-    debtAPI.getDebts.mockResolvedValueOnce({ status: 'SUCCESS', data: [] })
-      .mockResolvedValueOnce({ status: 'SUCCESS', data: [
-        { id: 1, name: 'Credit Card', amount: 2000, paid: 0 }
-      ] });
-    debtAPI.createDebt.mockResolvedValue({ status: 'SUCCESS', data: { id: 1, name: 'Credit Card', amount: 2000, paid: 0 } });
+  it('renders the debts list', async () => {
+    api.debtAPI.getDebts.mockResolvedValue(debtsResponse(creditCard, carLoan));
+
     renderWithProviders(<DebtManagement />);
-    userEvent.click(await screen.findByRole('button', { name: /add debt/i }));
-    userEvent.type(screen.getByLabelText(/debt name/i), 'Credit Card');
-    userEvent.type(screen.getByLabelText(/amount/i), '2000');
-    userEvent.click(screen.getByRole('button', { name: /create debt/i }));
-    expect(await screen.findByText(/credit card/i)).toBeTruthy();
+
+    expect(await screen.findByRole('heading', { name: 'Credit Card' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Car Loan' })).toBeInTheDocument();
   });
 
-  it('allows editing a debt', async () => {
-    const { debtAPI } = await import('../../utils/api');
-    debtAPI.getDebts.mockResolvedValue({ status: 'SUCCESS', data: [
-      { id: 1, name: 'Credit Card', amount: 2000, paid: 500 }
-    ] });
-    debtAPI.updateDebt.mockResolvedValue({ status: 'SUCCESS', data: { id: 1, name: 'Visa', amount: 2500, paid: 500 } });
+  it('adds a debt', async () => {
+    const user = userEvent.setup();
+    api.debtAPI.getDebts
+      .mockResolvedValueOnce(debtsResponse())
+      .mockResolvedValue(debtsResponse(creditCard));
+    api.debtAPI.createDebt.mockResolvedValue({ status: 'SUCCESS', data: creditCard });
+
     renderWithProviders(<DebtManagement />);
-    userEvent.click(await screen.findByRole('button', { name: /edit/i }));
-    userEvent.clear(screen.getByLabelText(/debt name/i));
-    userEvent.type(screen.getByLabelText(/debt name/i), 'Visa');
-    userEvent.clear(screen.getByLabelText(/amount/i));
-    userEvent.type(screen.getByLabelText(/amount/i), '2500');
-    userEvent.click(screen.getByRole('button', { name: /save/i }));
-    expect(await screen.findByText(/visa/i)).toBeTruthy();
+
+    await screen.findByText(/no debts tracked yet/i);
+    await user.click(screen.getAllByRole('button', { name: 'Add Debt' })[0]);
+    await user.type(screen.getByLabelText('Debt Name'), 'Credit Card');
+    await user.type(screen.getByLabelText('Original Amount'), '2000');
+    await user.click(screen.getByRole('button', { name: 'Create Debt' }));
+
+    expect(await screen.findByRole('heading', { name: 'Credit Card' })).toBeInTheDocument();
+    expect(api.debtAPI.createDebt).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Credit Card', originalAmount: 2000 })
+    );
   });
 
-  it('allows deleting a debt', async () => {
-    const { debtAPI } = await import('../../utils/api');
-    debtAPI.getDebts.mockResolvedValueOnce({ status: 'SUCCESS', data: [
-      { id: 1, name: 'Credit Card', amount: 2000, paid: 500 }
-    ] })
-      .mockResolvedValueOnce({ status: 'SUCCESS', data: [] });
-    debtAPI.deleteDebt.mockResolvedValue({ status: 'SUCCESS' });
+  it('edits a debt', async () => {
+    const user = userEvent.setup();
+    const visa = { ...creditCard, name: 'Visa' };
+    api.debtAPI.getDebts
+      .mockResolvedValueOnce(debtsResponse(creditCard))
+      .mockResolvedValue(debtsResponse(visa));
+    api.debtAPI.updateDebt.mockResolvedValue({ status: 'SUCCESS', data: visa });
+
     renderWithProviders(<DebtManagement />);
-    userEvent.click(await screen.findByRole('button', { name: /delete/i }));
-    userEvent.click(screen.getByRole('button', { name: /confirm/i }));
-    await waitFor(() => expect(screen.queryByText(/credit card/i)).toBeNull());
+
+    await screen.findByRole('heading', { name: 'Credit Card' });
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const nameInput = screen.getByLabelText('Debt Name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Visa');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { name: 'Visa' })).toBeInTheDocument();
+    expect(api.debtAPI.updateDebt).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'Visa' }));
   });
 
-  it('shows error if debt API fails', async () => {
-    const { debtAPI } = await import('../../utils/api');
-    debtAPI.getDebts.mockRejectedValue({ response: { data: { error: 'API error' } } });
+  it('deletes a debt after confirmation', async () => {
+    const user = userEvent.setup();
+    api.debtAPI.getDebts
+      .mockResolvedValueOnce(debtsResponse(creditCard))
+      .mockResolvedValue(debtsResponse());
+    api.debtAPI.deleteDebt.mockResolvedValue({ status: 'SUCCESS' });
+
     renderWithProviders(<DebtManagement />);
-    expect(await screen.findByText(/failed to load debts/i)).toBeTruthy();
+
+    await screen.findByRole('heading', { name: 'Credit Card' });
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(window.confirm).toHaveBeenCalled();
+    expect(api.debtAPI.deleteDebt).toHaveBeenCalledWith(1);
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Credit Card' })).not.toBeInTheDocument()
+    );
   });
-}); 
+
+  it('shows an error when debts fail to load', async () => {
+    api.debtAPI.getDebts.mockRejectedValue({ response: { data: { error: 'API error' } } });
+
+    renderWithProviders(<DebtManagement />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load debts: API error');
+  });
+});

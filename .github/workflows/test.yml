@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Bobby/package-lock.json
+
+      # Redux packages are installed from the repository root (no lockfile there); everything else from Bobby/
+      - name: Install root dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Install app dependencies
+        working-directory: Bobby
+        run: npm ci
+
+      - name: Run tests
+        working-directory: Bobby
+        run: npx vitest run
+
+      - name: Build
+        working-directory: Bobby
+        run: npm run build

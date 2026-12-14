@@ -175,14 +175,14 @@ const BudgetManagement = () => {
                     </div>
                     <div className="text-center">
                       <div className="text-2xl font-bold text-gray-900">
-                        ${budgets.reduce((sum, budget) => sum + budget.spent, 0).toLocaleString()}
+                        ${budgets.reduce((sum, budget) => sum + (budget.spent || 0), 0).toLocaleString()}
                       </div>
                       <div className="text-sm text-gray-500">Total Spent</div>
                     </div>
                     <div className="text-center">
                       <div className="text-2xl font-bold text-green-600">
                         ${(budgets.reduce((sum, budget) => sum + budget.amount, 0) - 
-                           budgets.reduce((sum, budget) => sum + budget.spent, 0)).toLocaleString()}
+                           budgets.reduce((sum, budget) => sum + (budget.spent || 0), 0)).toLocaleString()}
                       </div>
                       <div className="text-sm text-gray-500">Remaining</div>
                     </div>
@@ -225,19 +225,19 @@ const BudgetManagement = () => {
                   
                   <div className="mb-4">
                     <div className="flex justify-between text-sm mb-1">
-                      <span>Spent: ${budget.spent.toLocaleString()}</span>
+                      <span>Spent: ${(budget.spent || 0).toLocaleString()}</span>
                       <span>Budget: ${budget.amount.toLocaleString()}</span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-2">
                       <div
-                        className={`h-2 rounded-full ${getProgressColor(getProgressPercentage(budget.spent, budget.amount))}`}
-                        style={{ width: `${getProgressPercentage(budget.spent, budget.amount)}%` }}
+                        className={`h-2 rounded-full ${getProgressColor(getProgressPercentage(budget.spent || 0, budget.amount))}`}
+                        style={{ width: `${getProgressPercentage(budget.spent || 0, budget.amount)}%` }}
                       ></div>
                     </div>
                   </div>
                   
                   <div className="text-sm text-gray-600">
-                    Remaining: ${(budget.amount - budget.spent).toLocaleString()}
+                    Remaining: ${(budget.amount - (budget.spent || 0)).toLocaleString()}
                   </div>
                 </div>
               ))}
